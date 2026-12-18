@@ -54,6 +54,7 @@ Also: verify and repair, automatic save backups, screenshots with a key you choo
 
 ## Good to know
 
+- **Reinstalling without internet:** the server keeps a folder called `UnderGOG Offline Install` next to the backup, with both installers, every guide, picture and wiki, and the settings. A fresh install finds it and puts everything back.
 - Parts of the guides come from PCGamingWiki, Wikipedia and StrategyWiki. UnderGOG fetches them on your own computer, credits them in every guide, and doesn't keep copies here.
 
 - It reads a backup made with [gogrepoc](https://github.com/kalanyr/gogrepoc). You need your own GOG account and games. No games are included here.

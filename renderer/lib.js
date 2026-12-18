@@ -146,3 +146,19 @@ export function UpdateRow({ u, version }) {
   const look = async () => { setBusy(true); setSaid(''); try { const r = await window.uc.call('updateCheck'); setSaid(r.at === 'none' ? 'You have the newest version.' : ''); } catch (e) { setSaid(/net::|fetch/i.test(e.message) ? 'There’s no internet right now.' : e.message); } setBusy(false); };
   return html`<div class="row upd-row"><span>Version ${version}</span>${u && u.at !== 'none' ? html`<${UpdatePill} u=${u} />` : html`<button class="btn" disabled=${busy} onClick=${look}>${busy ? 'Looking…' : 'Check for updates'}</button>`}${said && html`<span class="dim" role="status">${said}</span>`}<button class="btn" onClick=${() => tryIt('guide')}>Open the guide</button></div>`;
 }
+
+// ---- the folder for reinstalling without internet, the same in both programs ----
+const when = t => new Date(t).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+const Bar = ({ b }) => html`<p role="status">${b.what}${b.total ? `, ${size(b.done)} of ${size(b.total)}` : '…'}</p><span class="jbar keepbar"><i style="width:${b.total ? Math.min(100, (b.done / b.total) * 100) : 0}%"></i></span>`;
+export function KeepFound({ k }) {
+  if (!k || !k.found) return null; const f = k.found;
+  return html`<section class="kfound"><h3>Your saved UnderGOG is here</h3>${k.busy ? html`<${Bar} b=${k.busy} />` : html`<p>From ${when(f.at)}: ${plural(f.games, 'game')} with pictures and guides${f.wikis ? `, ${plural(f.wikis, 'whole wiki')}` : ''}, and your settings. It needs no internet.</p><p class="dim">${f.dir}</p><div class="row"><button class="btn primary" onClick=${() => call('keepBack')}>Put everything back</button><button class="btn" onClick=${() => confirm('Start fresh?', html`<p>The settings saved in that folder will be replaced by the new ones.</p>`, 'Start fresh', () => call('keepSkip'))}>Start fresh</button></div>`}</section>`;
+}
+export function Keep({ k, server, H = 'h3' }) {
+  if (!k) return null;
+  return html`<section><${H}>If you ever have to reinstall<//><p>${server ? 'One folder holds everything UnderGOG needs: both installers, every guide, picture and wiki, and your settings. With it you can reinstall with no internet.' : 'Save everything UnderGOG needs in one folder, like on a USB stick: the installers, guides, pictures, wikis, play time, ratings and notes. With it you can reinstall with no internet.'}</p>
+    ${k.dir && html`<p class="sel">${k.dir}</p>`}${k.busy ? html`<${Bar} b=${k.busy} />` : k.dir && html`<p class="dim">${!k.on ? 'Turned off.' : k.at ? `Saved ${agoIn(k.at)}, ${size(k.size)}${k.setups ? `, with the ${k.setups} installers` : ''}.` : 'It gets saved in a few minutes.'}</p>`}
+    ${k.error && !k.busy && html`<p class="warn-t">${k.error}</p>`}${k.sameDrive && html`<p class="warn-t">This is on the same drive as Windows. If that drive dies or gets wiped, this goes too. Another drive is safer.</p>`}
+    <div class="row">${k.dir ? html`<button class="btn" disabled=${!!k.busy || !k.on} onClick=${() => call('keepNow')}>Save now</button><button class="btn" onClick=${() => call('keepOpen')}>Open folder</button><button class="btn" onClick=${() => call('keepPick')}>Keep it somewhere else…</button>` : html`<button class="btn" onClick=${() => call('keepPick')}>Pick where to save it…</button>`}<button class="btn" disabled=${!!k.busy} onClick=${() => call('keepBackFrom')}>Put back from a folder…</button></div>
+    ${k.dir && html`<${Toggle} on=${k.on} set=${v => call('keepOn', v)} label="Keep this folder up to date" />`}</section>`;
+}

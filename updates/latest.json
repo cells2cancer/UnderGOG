@@ -1,12 +1,25 @@
 {
-  "version": "2.2.1",
-  "file": "undergog-2.2.1.asar",
-  "size": 3326043,
-  "sha256": "e8eb6d6557dc7a894b53d1db87eb2f9b4aa7fd6f7903784e7bec2e50097958a3",
+  "version": "2.3.0",
+  "file": "undergog-2.3.0.asar",
+  "size": 3348159,
+  "sha256": "010b441eb3362967b7f0b3da9ed72beab4fe15ca574ee8913a510e5c19566b01",
   "needs": "2.1.0",
+  "setups": [
+    {
+      "file": "UnderGOG-Server-Setup.exe",
+      "size": 104191066,
+      "sha256": "6e38f88aa08f5e50f7ce8b10953af69adbd4300edc6ad817337183adc999b980"
+    },
+    {
+      "file": "UnderGOG-Setup.exe",
+      "size": 104517622,
+      "sha256": "cb06549c49c67f2fce03f84bbc2a55f1030244f7e66945f06f51460a24ad1d06"
+    }
+  ],
   "notes": [
-    "Whole wikis can live on your server: downloaded once, read from every PC and phone",
-    "Or keep a copy on your own PC, with or without a server",
-    "A wiki download that gets cut off carries on by itself"
+    "Fixed: wikis stopped with “Kiwix isn’t answering” right at the end",
+    "Reinstall without internet: the server keeps one folder with both installers, every guide, picture and wiki",
+    "Fixed: closing a section in the game list hid everything",
+    "One button to download all the wikis"
   ]
 }

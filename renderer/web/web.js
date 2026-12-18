@@ -77,9 +77,9 @@ const ASK = [
   ['A download stopped. Do I start over?', 'Usually not. Open your browser’s download list and press Resume or Retry. It picks up where it left off if the server is still on.'],
   ['The page won’t open at all.', 'The computer with the games has to be on, with UnderGOG Server running, and you have to be on the same home Wi-Fi. A phone on mobile data can’t reach it.'],
 ];
-function Help() {
+function Help({ app }) {
   useEffect(() => { scrollTo(0, 0); }, []);
-  return html`<header class="top"><a class="back" href="#/">‹ All games</a><b>How to use this page</b></header><main class="help"><p class="lead">This is the download shelf for the games at home. Pick a game, download its installer, then run it on a Windows computer.</p>
+  return html`<header class="top"><a class="back" href="#/">‹ All games</a><b>How to use this page</b></header><main class="help"><p class="lead">This is the download shelf for the games at home. Pick a game, download its installer, then run it on a Windows computer.</p>${app && html`<p class="lead">Want games installed for you, with play time and screenshots? <a href="/web/app">Download the UnderGOG app for Windows</a>. It comes from this server, so it works without internet.</p>`}
     <ol>${STEPS.map(([p, t, d]) => html`<li key=${p}><div><h2>${t}</h2><p>${d}</p></div><img src=${`/web/help/${p}.webp`} alt="" loading="lazy" /></li>`)}</ol>
     <h2>Questions</h2>${ASK.map(([a, b]) => html`<details class="ask"><summary>${a}</summary><p>${b}</p></details>`)}<p class="lead"><a href="/guide">Open the full UnderGOG guide</a> for the app, the server and everything else.</p></main>`;
 }
@@ -90,7 +90,7 @@ function App() {
   useEffect(() => { load(); const f = () => setPage(at()), t = setInterval(() => document.hidden || load(), 60000); addEventListener('hashchange', f); return () => { removeEventListener('hashchange', f); clearInterval(t); }; }, []);
   if (need) return html`<${Login} done=${load} />`;
   if (!d) return html`<p class="none">${err || 'Loading…'}</p>`;
-  if (page === 'help') return html`<${Help} />`;
+  if (page === 'help') return html`<${Help} app=${d.app} />`;
   return page ? html`<${Game} key=${page} k=${page} lost=${() => setNeed({})} />` : html`<${Library} d=${d} out=${async () => { await api('/web/logout', {}).catch(() => {}); setD(null); setNeed({}); }} />`;
 }
 render(html`<${App} />`, document.getElementById('app'));

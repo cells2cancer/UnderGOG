@@ -2,7 +2,7 @@
 // UnderGOG in a web browser: look through the library and download installers. Served by UnderGOG Server, same code, same home-network rule.
 const path = require('path');
 const fsp = require('fs').promises;
-const meta = require('./meta'), guides = require('./guides'), wikis = require('./wikis');
+const meta = require('./meta'), guides = require('./guides'), keep = require('./keep'), wikis = require('./wikis');
 const { inside } = require('./util');
 
 const DIR = path.join(__dirname, '..', 'renderer');
@@ -55,7 +55,8 @@ async function handle(srv, q, r, u, ip) {
   if (q.method !== 'GET') return no(405, 'Not allowed');
   const d = srv.device(q); if (!d) return no(401, 'Enter the connect code.');
   srv.seen(d);
-  if (p === '/web/games') { srv.json(r, 200, { name: srv.cfg.name, games: list(lib) }); return true; }
+  if (p === '/web/games') { srv.json(r, 200, { name: srv.cfg.name, games: list(lib), app: !!keep.setup('UnderGOG-Setup.exe') }); return true; }
+  if (p === '/web/app') { const f = keep.setup('UnderGOG-Setup.exe'); if (!f) return no(404, 'The installer isn’t saved on the server yet.'); await srv.send(q, r, f, { device: d, game: 'UnderGOG', file: 'UnderGOG-Setup.exe' }, { 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment; filename="UnderGOG-Setup.exe"' }); return true; }
   // A whole wiki saved on the server. Its pages can't run scripts here, so they can never act as the person reading them.
   if (p.startsWith('/web/wiki/')) {
     let w; try { w = await wikis.page(decodeURIComponent(p.slice(10)), a('q')); } catch { return no(404, 'Not found'); }

@@ -1,5 +1,6 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Tray, Menu, Notification, globalShortcut, screen, nativeImage, session, clipboard } = require('electron');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -28,7 +29,7 @@ function boot() {
   const U = require('./util');
   const { Library } = require('./library');
   const { Jobs } = require('./jobs');
-  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
+  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
   let upd = null;
   const gameKeys = new keyTools.Keys(globalShortcut);
 
@@ -292,7 +293,7 @@ function boot() {
   const progress = (key, name) => { let t = 0; return (a, b) => { if (Date.now() - t > 200 || a === b) { t = Date.now(); emit('unpack', { key, name, p: b ? a / b : 1 }); } }; };
 
   const api = {
-    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), guides: guides.status(lib.games), wikis: wikiView(), version: app.getVersion(), update: upd ? upd.view() : null }),
+    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), guides: guides.status(lib.games), wikis: wikiView(), keep: keep.view(), version: app.getVersion(), update: upd ? upd.view() : null }),
     detail: key => lib.detail(key),
     profile: async () => {
       const pics = [];
@@ -342,6 +343,8 @@ function boot() {
       for (const g of lib.games) try { await fsp.copyFile(await guideFile(g), path.join(d, `${U.safeName(g.title)}.html`)); n++; } catch {}
       shell.openPath(d); return n;
     },
+    // ---- the folder for reinstalling without internet ----
+    ...keep.api({ open: d => shell.openPath(d), pick: title => api.pickFolder(title), again: () => { quitting = true; app.relaunch(); app.quit(); } }),
     // ---- whole wikis for offline reading ----
     wikiOpen: async name => {
       if (lib.settings.mode === 'server') await askWikis(); if (!onServer(name)) await wikis._.reader(name);
@@ -474,17 +477,19 @@ function boot() {
   });
 
   app.on('second-instance', (_e, argv) => { const k = argKey(argv); if (k) playGame(k).then(r => { if (r.ask) { show(); emit('ask', { key: k, tasks: r.ask }); } }).catch(er => { show(); toast(er.message, 'bad'); }); else show(); });
-  app.on('before-quit', () => { quitting = true; guides.halt(); });
+  app.on('before-quit', () => { quitting = true; guides.halt(); keep.halt(); });
   app.on('window-all-closed', () => { if (quitting) app.quit(); });
 
   app.whenReady().then(async () => {
     session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'fullscreen'));
     protocol.handle('uc', req => handle(req).catch(() => new Response('', { status: 500 })));
     process.env.UC_DOCUMENTS = app.getPath('documents');
+    await keep.finish(data).catch(() => {});
     meta.init(path.join(data, 'art'), (u, o) => net.fetch(u, o), require('./logo')(nativeImage));
     inno.init(toolPath, path.join(data, 'store')); extras.init(path.join(data, 'extras'));
     lib = new Library(data, emit);
     { let t = null; await guides.init(data, (u, o) => net.fetch(u, o), () => { if (!t) t = setTimeout(() => { t = null; emit('guides', guides.status(lib.games)); }, 400); }, g => { const i = lib.installOf(g); return i ? i.path : null; }); }
+    { let t = null; await keep.init({ data, who: 'app', pc: os.hostname(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: process.env.UC_UPDATES || require('./updates').HOME, tell: () => { if (!t) t = setTimeout(() => { t = null; emit('keep', keep.view()); }, 300); } }); }
     await wikis.init(data, (u, o) => net.fetch(u, o), () => tellWikis());
     await fsp.mkdir(path.join(data, 'extras'), { recursive: true });
     const env = process.env.UC_ROOT ? { roots: [process.env.UC_ROOT], mode: 'folder', libraries: [process.env.UC_LIB] } : {};
@@ -510,9 +515,11 @@ function boot() {
     if (lib.settings.mode === 'folder' && !lib.settings.toldServer) setTimeout(async () => { const l = await net2.discover(hints()).catch(() => []); if (l.length) { await lib.setSettings({ toldServer: true }); toast(`UnderGOG Server is running on ${l[0].name}. You can connect to it in Settings.`); } }, 20000);
     upd = new Updates({ data, version: app.getVersion(), base: (global.__undergog || {}).base || app.getVersion(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: app.isPackaged ? null : process.env.UC_UPDATES, onChange: d => emit('update', d) });
     const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
+    if (keep.wanted() && !Object.keys(lib.state).length) keep.find(lib.settings.roots.map(keep.beside)).catch(() => {});
+    setTimeout(() => keep.tidy(wikis.busy()).catch(() => {}), Number(process.env.UC_TIDY) || 5 * 60000); setInterval(() => keep.tidy(wikis.busy()).catch(() => {}), 30 * 60000);
     setInterval(() => { if (lib.remote && !far && !farOld && !lib.offline.includes('server')) askWikis(); else tellWikis(); }, 3000); setTimeout(() => wikis.resume(fromServer), 15000); setInterval(() => wikis.resume(fromServer), 10 * 60000);
     setInterval(() => poll().catch(() => {}), Number(process.env.UC_POLL) || 30000);
     setInterval(() => { if ((lib.settings.mode === 'folder' || lib.settings.mine.length) && Date.now() - (lib.lastScan || 0) > 15 * 60000) lib.scan({ quiet: true }); }, 60000);
-    if (process.env.UC_TEST) global.__uc = { guides, wikis, openGuide, lib, jobs, api, meta, gameKeys, capture };
+    if (process.env.UC_TEST) global.__uc = { guides, wikis, keep, openGuide, lib, jobs, api, meta, gameKeys, capture };
   });
 }

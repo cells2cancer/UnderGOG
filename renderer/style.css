@@ -38,7 +38,7 @@ small{font-size:11.5px;color:var(--dim)}.dim{color:var(--dim)}.small{font-size:1
 input[type=search]::-webkit-search-cancel-button{filter:invert(.7)}
 .tree{flex:1;overflow-y:auto;padding-bottom:8px}
 .grp-h{display:flex;align-items:center;gap:5px;width:100%;padding:8px 10px 3px;font-size:11.5px;font-weight:620;color:var(--dim);position:sticky;top:0;background:var(--side);z-index:1}.grp-h:hover{color:var(--text)}.grp-h small{font-weight:400;margin-left:2px;font-size:11px}
-.turn{display:inline-flex;transition:transform .15s}.turn.side{transform:rotate(-90deg)}.turn.up{transform:rotate(180deg)}
+.turn{display:inline-flex;transition:transform .15s}.turn.in{transform:rotate(-90deg)}.turn.up{transform:rotate(180deg)}
 .gi{display:flex;align-items:center;gap:8px;width:100%;height:25px;padding:0 10px 0 14px;color:#75818d;content-visibility:auto;contain-intrinsic-size:auto 25px}
 .gi img,.noicon{width:17px;height:17px;border-radius:3px;object-fit:cover;flex:none}.noicon{background:var(--up2);font-size:10px;display:grid;place-items:center;color:var(--dim)}
 .gi:not(.in) img{opacity:.5;filter:saturate(.4)}
@@ -194,3 +194,4 @@ h3 small{font-weight:400;margin-left:6px}
 .gjump{display:flex;flex-wrap:wrap;gap:6px}.gjump button{flex:1 1 auto;text-align:center;background:var(--up);border-radius:6px;padding:7px 10px;font-weight:580;white-space:nowrap}.gjump button:hover{background:var(--up2)}
 .xrow.wikirow .xname small{display:block;font-weight:400;font-size:12px;color:var(--dim)}.xrow.wikirow .jbar{display:block;height:4px;margin:0 12px 9px}.xrow.wikirow .jbar i{display:block;height:100%;background:var(--lamp);border-radius:2px}.xrow.wikirow .link{padding-right:8px}
 .modal p+p{margin-top:9px}
+.keepbar{max-width:420px}.keepbar i{background:var(--lamp)}.kfound{background:#2b2147;border-radius:8px;padding:14px 16px;text-align:left;max-width:560px}.empty .kfound{margin-bottom:18px}

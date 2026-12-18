@@ -60,4 +60,4 @@ class Updates {
     return this.state;
   }
 }
-module.exports = { Updates, pick, newer, PAGE };
+module.exports = { Updates, pick, newer, PAGE, HOME };

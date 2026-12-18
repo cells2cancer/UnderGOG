@@ -4,6 +4,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const { readJson, writeJson, exists, sleep, freeSpace } = require('./util');
 
 const ALL = {
@@ -109,8 +110,13 @@ async function newest(name) {
   const r = await net(CATALOG + encodeURIComponent(name)); if (!r.ok) throw new Error('Kiwix isn’t answering right now. Try again later.');
   const t = await r.text(), l = [...t.matchAll(/<entry>[\s\S]*?<\/entry>/g)].map(m => m[0]).filter(e => new RegExp(`<name>${name.replace(/\./g, '\\.')}</name>`).test(e)).map(e => { const a = /<link[^>]*type="application\/x-zim"[^>]*>/.exec(e); return a && { href: (/href="([^"]+)"/.exec(a[0]) || [])[1], size: +(/length="(\d+)"/.exec(a[0]) || [])[1] || 0, fl: (/<flavour>([^<]*)/.exec(e) || [])[1] || '' }; }).filter(x => x && x.href);
   const b = l.sort((a, c) => c.size - a.size)[0]; if (!b) throw new Error('Kiwix doesn’t have that wiki right now.');
-  const url = b.href.replace(/\.meta4$/, ''); if (!/^https:\/\/([\w-]+\.)*kiwix\.org\//.test(url)) throw new Error('Kiwix gave an address that doesn’t look right.'); return { url, size: b.size, file: path.basename(new URL(url).pathname) };
+  const url = b.href.replace(/\.meta4$/, ''); if (!/^https:\/\/([\w-]+\.)*kiwix\.org\//.test(url)) throw new Error('Kiwix gave an address that doesn’t look right.'); const file = path.basename(new URL(url).pathname);
+  // The catalog only knows the size roughly. The note next to the file has the exact size, a checksum, and other places that hold the same file.
+  const q = await net(url + '.meta4'); if (!q.ok) throw new Error('Kiwix isn’t answering right now. Try again later.'); const m = await q.text(), size = +(/<size>(\d+)<\/size>/.exec(m) || [])[1], sum = (/<hash type="sha-256">([0-9a-f]{64})</.exec(m) || [])[1];
+  if (!size || !sum) throw new Error('Kiwix gave an answer that doesn’t look right. Try again later.');
+  return { urls: [url, ...[...m.matchAll(/<url [^>]*>(https:\/\/[^<]+)<\/url>/g)].map(x => x[1])], size, sum, file };
 }
+const shaOf = f => new Promise((ok, no) => { const h = crypto.createHash('sha256'); fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', d => h.update(d)).on('error', no).on('end', () => ok(h.digest('hex'))); });
 // src copies it from the server at home. It is the very same file, so either one can finish what the other began.
 async function get(name, src) {
   if (!ALL[name] || now.has(name)) return; const job = { done: 0, total: ALL[name].mb * 1048576, stop: false }; now.set(name, job); delete errs[name]; tell();
@@ -118,13 +124,13 @@ async function get(name, src) {
     await wish(name, true);
     const n = src ? src.file : await newest(name); if (!/^[\w.-]+\.zim$/.test(n.file)) throw new Error('That wiki has a name that doesn’t look right.'); if (have[name] && have[name].file === n.file) return await wish(name, false); const part = path.join(dir, n.file + '.part'); job.total = n.size || job.total; let t = 0;
     for (let tries = 0; ; ) {
-      const from = await fsp.stat(part).then(s => s.size, () => 0); if (n.size && from >= n.size) break; job.done = from;
+      let from = await fsp.stat(part).then(s => s.size, () => 0); if (from > n.size) { await fsp.rm(part); from = 0; } job.done = from;
+      if (from === n.size) { if (!n.sum || (await shaOf(part)) === n.sum) break; await fsp.rm(part); if (++tries > 3) throw new Error('The wiki keeps arriving damaged. Try again later.'); continue; }
       try {
-        const r = src ? await src.read(from) : await net(n.url, { headers: from ? { Range: `bytes=${from}-` } : {} }); if (!r.ok) throw Object.assign(new Error('Kiwix isn’t answering right now. Try again later.'), { hard: r.status < 500 && r.status !== 429 });
+        const r = src ? await src.read(from) : await net(n.urls[tries % n.urls.length], { headers: from ? { Range: `bytes=${from}-` } : {} }); if (!r.ok) throw Object.assign(new Error('Kiwix isn’t answering right now. Try again later.'), { hard: false });
         const add = from && r.status === 206, w = await fsp.open(part, add ? 'a' : 'w'); if (!add) job.done = 0;
         try { for await (const b of r.body) { if (job.stop) { r.body.cancel && r.body.cancel().catch(() => {}); throw Object.assign(new Error('stopped'), { hard: true, quiet: true }); } await w.write(b); job.done += b.length; tries = 0; if (Date.now() - t > 500) { t = Date.now(); tell(); } } } finally { await w.close(); }
-        if (!n.size || job.done >= n.size) break;
-      } catch (e) { if (e.hard || ++tries > 6) throw e; await sleep(2000 * tries); }
+      } catch (e) { if (e.hard || ++tries > 7) throw e; await sleep(2000 * tries); }
     }
     const f = path.join(dir, n.file); const z = await Zim.open(part); await z.home(); await z.f.close(); await fsp.rename(part, f);
     const old = have[name]; have[name] = { file: n.file, size: n.size, at: Date.now() }; await writeJson(path.join(dir, 'wikis.json'), have); if (old && old.file !== n.file) { const o = open.get(name); open.delete(name); if (o) (await o).f.close(); await fsp.rm(path.join(dir, old.file), { force: true }); }
@@ -144,4 +150,4 @@ const file = name => (Object.hasOwn(have, name) ? path.join(dir, have[name].file
 const stop = async name => { const j = now.get(name); if (j) j.stop = true; delete errs[name]; await wish(name, false); tell(); };
 async function remove(name) { const h = have[name]; if (!h) return; const o = open.get(name); open.delete(name); if (o) await (await o).f.close(); delete have[name]; await writeJson(path.join(dir, 'wikis.json'), have); await fsp.rm(path.join(dir, h.file), { force: true }); tell(); }
 const view = () => Object.fromEntries(Object.entries(ALL).map(([k, v]) => [k, { name: v.name, size: have[k] ? have[k].size : v.mb * 1048576, file: have[k] ? have[k].file : null, ready: !!have[k], busy: now.has(k) ? { done: now.get(k).done, total: now.get(k).total } : null, error: errs[k] || null }]));
-module.exports = { init, get, start, resume, page, file, stop, remove, view, serve, ALL, Zim, _: { reader, net: f => { net = f; } } };
+module.exports = { init, get, start, resume, page, file, busy: () => now.size > 0, stop, remove, view, serve, ALL, Zim, _: { reader, net: f => { net = f; } } };
