@@ -89,7 +89,7 @@ function boot() {
   }
   async function handle(req) {
     const u = new URL(req.url), p = u.pathname.slice(1).split('/').map(decodeURIComponent);
-    if (u.host === 'wiki') return wikis.serve(u);
+    if (u.host === 'wiki') return wikis.serve(u, onServer(p[0]) && ((a, q) => lib.remote.wiki(a, q)));
     let f = null;
     if (u.host === 'art') { const d = meta.slot(p[0]); f = path.join(d, path.basename(p[1] || '')); if (!U.inside(d, f)) f = null; else if (lib.remote && /^[\w.-]+$/.test(p[1] || '') && !/^custom-/.test(p[1]) && !(await U.exists(f))) await lib.remote.save('/ug/asset', { k: p[0], f: p[1] }, null, f).catch(() => {}); }
     else if (u.host === 'shot') f = await meta.screenshot(p[0], +p[1], p[2] === 'full').catch(() => null);
@@ -242,8 +242,23 @@ function boot() {
   const pcId = () => { const f = path.join(data, 'pc-id'); try { return fs.readFileSync(f, 'utf8'); } catch { const id = require('crypto').randomUUID(); try { fs.writeFileSync(f, id); } catch {} return id; } };
   // Asks the server every half minute whether anything changed. If it moved to a new address, finds it again by its id.
   let missed = 0;
+  // ---- whole wikis: with a server they are kept there, once, and read from there. Any computer can keep its own copy too ----
+  let far = null, farOld = false, farT = null, wikiSent = '';
+  function wikiView() {
+    const mine = wikis.view(); if (lib.settings.mode !== 'server') return mine; const off = !lib.remote || lib.offline.includes('server');
+    return Object.fromEntries(Object.entries(mine).map(([k, v]) => [k, { ...(far ? far[k] : { ...v, ready: false, busy: null, error: null }), at: 'server', off, old: farOld, here: v }]));
+  }
+  const onServer = k => !!(lib.settings.mode === 'server' && lib.remote && !lib.offline.includes('server') && far && far[k] && far[k].ready);
+  // A copy for this computer comes from the server when it has one, so it needs no internet.
+  const fromServer = k => { if (!onServer(k)) return null; const r = lib.remote; return { file: { file: far[k].file, size: far[k].size }, read: async at => { const s = await r.stream('/ug/wiki-file', { n: k }, at); return { ok: true, status: s.statusCode, body: s }; } }; };
+  const tellWikis = () => { const v = wikiView(), s = JSON.stringify(v); if (s !== wikiSent) { wikiSent = s; emit('wikis', v); } };
+  function takeFar(v) {
+    for (const [k, w] of Object.entries(v)) if (w.ready && far && far[k] && !far[k].ready) toast(`${w.name} is on your server now.`);
+    far = v; farOld = false; tellWikis(); clearTimeout(farT); if (Object.values(v).some(w => w.busy)) farT = setTimeout(askWikis, 2000);
+  }
+  async function askWikis() { const r = lib.remote; if (!r) return tellWikis(); try { const v = await r.json('/ug/wikis', {}, 8000); if (lib.remote === r) takeFar(v); } catch (e) { if (e.status === 404) { far = null; farOld = true; } tellWikis(); } }
   async function poll() {
-    const r = lib.remote; if (!r || lib.scanning) return;
+    const r = lib.remote; if (!r || lib.scanning) return; askWikis();
     try { const i = await r.json('/ug/info', {}, 8000); missed = 0; if (lib.offline.includes('server') || (i.rev && i.rev !== lib.rev)) await lib.scan({ quiet: true }); } catch (e) {
       if (lib.remote !== r) return;
       if (!lib.offline.includes('server') && (e.status === 401 || ++missed >= 2)) { lib.offline = ['server', ...lib.offline]; if (e.status === 401) lib.warnings = [e.message]; lib.push(); }
@@ -277,7 +292,7 @@ function boot() {
   const progress = (key, name) => { let t = 0; return (a, b) => { if (Date.now() - t > 200 || a === b) { t = Date.now(); emit('unpack', { key, name, p: b ? a / b : 1 }); } }; };
 
   const api = {
-    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), guides: guides.status(lib.games), wikis: wikis.view(), version: app.getVersion(), update: upd ? upd.view() : null }),
+    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), guides: guides.status(lib.games), wikis: wikiView(), version: app.getVersion(), update: upd ? upd.view() : null }),
     detail: key => lib.detail(key),
     profile: async () => {
       const pics = [];
@@ -329,14 +344,18 @@ function boot() {
     },
     // ---- whole wikis for offline reading ----
     wikiOpen: async name => {
-      await wikis._.reader(name); const old = guideWins.get('wiki:' + name); if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.focus(); return; }
+      if (lib.settings.mode === 'server') await askWikis(); if (!onServer(name)) await wikis._.reader(name);
+      const old = guideWins.get('wiki:' + name); if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.focus(); return; }
       const w = new BrowserWindow({ width: 1280, height: 1000, title: wikis.ALL[name].name, icon: iconPath, backgroundColor: '#14181d', autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
       w.removeMenu(); w.on('page-title-updated', e => e.preventDefault()); w.webContents.setWindowOpenHandler(({ url }) => { openUrl(url); return { action: 'deny' }; });
       const stay = (e, url) => { if (!url.startsWith('uc://wiki/')) { e.preventDefault(); openUrl(url); } }; w.webContents.on('will-navigate', stay); w.webContents.on('will-frame-navigate', e => stay(e, e.url));
       w.loadURL(`uc://wiki/${name}/-/shell`); guideWins.set('wiki:' + name, w); w.on('closed', () => guideWins.delete('wiki:' + name));
     },
-    wikiGet: name => { const v = wikis.view()[name]; if (!v) return; return U.freeSpace(data).then(f => { if (f && f.free != null && f.free < v.size * 1.1) throw new Error('There isn’t enough free space on this drive for that wiki.'); wikis.get(name).then(() => toast(`${v.name} is ready to read offline.`), e => e.quiet || toast(/ENOTFOUND|INTERNET|fetch failed/i.test(e.message) ? 'No internet right now. The wiki picks up where it stopped next time.' : e.message, 'bad')); }); },
-    wikiStop: name => wikis.stop(name),
+    wikiGet: async (name, where) => {
+      if (where !== 'server' || lib.settings.mode !== 'server') return wikis.start(name, toast, fromServer(name));
+      try { takeFar(await lib.remote.post('/ug/wiki-get', { n: name })); } catch (e) { throw e.status === 405 || e.status === 404 ? new Error('Update UnderGOG Server first. Then it can keep this wiki.') : e.status ? e : new Error('Can’t reach the server right now. Check that UnderGOG Server is running.'); }
+    },
+    wikiStop: async (name, where) => { if (where !== 'server' || lib.settings.mode !== 'server') return wikis.stop(name); takeFar(await lib.remote.post('/ug/wiki-stop', { n: name })); },
     wikiRemove: name => { const w = guideWins.get('wiki:' + name); if (w && !w.isDestroyed()) w.close(); return wikis.remove(name); },
     guidesState: () => guides.status(lib.games),
     updateCheck: () => upd.check(),
@@ -466,7 +485,7 @@ function boot() {
     inno.init(toolPath, path.join(data, 'store')); extras.init(path.join(data, 'extras'));
     lib = new Library(data, emit);
     { let t = null; await guides.init(data, (u, o) => net.fetch(u, o), () => { if (!t) t = setTimeout(() => { t = null; emit('guides', guides.status(lib.games)); }, 400); }, g => { const i = lib.installOf(g); return i ? i.path : null; }); }
-    await wikis.init(data, (u, o) => net.fetch(u, o), () => emit('wikis', wikis.view()));
+    await wikis.init(data, (u, o) => net.fetch(u, o), () => tellWikis());
     await fsp.mkdir(path.join(data, 'extras'), { recursive: true });
     const env = process.env.UC_ROOT ? { roots: [process.env.UC_ROOT], mode: 'folder', libraries: [process.env.UC_LIB] } : {};
     await lib.open({ saveStore: path.join(app.getPath('documents'), 'UnderGOG Saves'), ...env });
@@ -491,6 +510,7 @@ function boot() {
     if (lib.settings.mode === 'folder' && !lib.settings.toldServer) setTimeout(async () => { const l = await net2.discover(hints()).catch(() => []); if (l.length) { await lib.setSettings({ toldServer: true }); toast(`UnderGOG Server is running on ${l[0].name}. You can connect to it in Settings.`); } }, 20000);
     upd = new Updates({ data, version: app.getVersion(), base: (global.__undergog || {}).base || app.getVersion(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: app.isPackaged ? null : process.env.UC_UPDATES, onChange: d => emit('update', d) });
     const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
+    setInterval(() => { if (lib.remote && !far && !farOld && !lib.offline.includes('server')) askWikis(); else tellWikis(); }, 3000); setTimeout(() => wikis.resume(fromServer), 15000); setInterval(() => wikis.resume(fromServer), 10 * 60000);
     setInterval(() => poll().catch(() => {}), Number(process.env.UC_POLL) || 30000);
     setInterval(() => { if ((lib.settings.mode === 'folder' || lib.settings.mine.length) && Date.now() - (lib.lastScan || 0) > 15 * 60000) lib.scan({ quiet: true }); }, 60000);
     if (process.env.UC_TEST) global.__uc = { guides, wikis, openGuide, lib, jobs, api, meta, gameKeys, capture };

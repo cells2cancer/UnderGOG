@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const inno = require('./inno'), meta = require('./meta'), extras = require('./extras'), series = require('./series');
 const { atHome, bare, answer, PORT } = require('./net');
 const { inside } = require('./util');
-const web = require('./web'), guides = require('./guides');
+const web = require('./web'), guides = require('./guides'), wikis = require('./wikis');
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -16,7 +16,7 @@ const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
 class Server {
   // cfg: { id, name, port, code, devices: [{ id, name, hash, at, seen }] }
   constructor(lib, cfg, save, onChange) { Object.assign(this, { lib, cfg, save, onChange }); this.active = new Map(); this.tries = []; this._rev = ''; }
-  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length, guides: 1 }; }
+  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length, guides: 1, wikis: 1 }; }
 
   async start() {
     this.http = http.createServer((q, r) => this.handle(q, r).catch(e => { if (!r.headersSent) this.json(r, 500, { error: 'Something went wrong on the server.' }); else r.destroy(); if (process.env.UC_TEST) console.error(e); }));
@@ -63,6 +63,11 @@ class Server {
     const u = new URL(q.url, 'http://x'), p = u.pathname, a = k => u.searchParams.get(k) || '';
     if (await web.handle(this, q, r, u, ip)) return;
     if (p === '/ug/pair' && q.method === 'POST') return this.pair(q, r);
+    // A connected computer may ask for one of the known wikis to be saved here. Browsers can't: they only have a cookie.
+    if (p === '/ug/wiki-get' || p === '/ug/wiki-stop') {
+      const d = q.method === 'POST' && q.headers.authorization ? this.device(q) : null, n = d && String((await this.body(q)).n || ''); if (!d || !Object.hasOwn(wikis.ALL, n)) return this.json(r, d ? 404 : 401, { error: 'Not allowed' });
+      try { await (p.endsWith('get') ? wikis.start(n) : wikis.stop(n)); } catch (e) { return this.json(r, 409, { error: e.message }); } return this.json(r, 200, wikis.view());
+    }
     if (q.method !== 'GET') return this.json(r, 405, { error: 'Not allowed' });
     if (p === '/ug/hello') return this.json(r, 200, this.hello());
     const d = this.device(q);
@@ -70,6 +75,9 @@ class Server {
     this.seen(d);
     if (p === '/ug/info') return this.json(r, 200, { ...this.hello(), rev: this._rev, reading: !!this.lib.scanning });
     if (p === '/ug/library') return this.json(r, 200, { rev: this._rev, games: this.games() });
+    if (p === '/ug/wikis') return this.json(r, 200, wikis.view());
+    if (p === '/ug/wiki-file') { const f = Object.hasOwn(wikis.ALL, a('n')) && wikis.file(a('n')); return f ? this.send(q, r, f) : this.json(r, 404, { error: 'That wiki isn’t on the server.' }); }
+    if (p === '/ug/wiki') { const w = await wikis.page(a('p'), a('q')), b = Buffer.from(w.body); r.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-Type': w.type, 'X-Status': w.status, 'Content-Length': b.length }); return r.end(b); }
     if (p === '/ug/series') return this.json(r, 200, series.raw() || {});
     if (p === '/ug/assets') {
       const out = {};

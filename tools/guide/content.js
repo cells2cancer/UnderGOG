@@ -117,7 +117,7 @@ const FAQ = [
   ['Does UnderGOG need GOG Galaxy?', 'No. It never uses it.'],
   ['Does it need the internet?', 'Not for your library, installing, playing, artwork or extras. It’s used the first time artwork and guides are saved, for trailers, and to look for updates.'],
   ['A new game has only a short guide. Why?', 'It gets the basics right away and fills in the rest when there’s internet. If it stays short, the wikis don’t have a page for it yet. Press the three dots on the purple bar and choose Get this guide again to try later.'],
-  ['What’s the whole wiki under some guides?', 'The Elder Scrolls games, Stardew Valley and Terraria have complete wikis you can download and read offline. The big ones are over 1 GB, so UnderGOG only gets them when you press the button.'],
+  ['What’s the whole wiki under some guides?', 'The Elder Scrolls games, Stardew Valley and Terraria have complete wikis you can download and read offline. If you use UnderGOG Server, the server downloads the wiki once and keeps it, and every computer and phone at home reads it from there. You can also keep a copy on your own PC, for when the server is off. The big ones are over 1 GB, so they only download when you press the button.'],
   ['Can others see my play time or reviews?', 'No. They stay on your computer, under your Windows login. The server only knows the names of the computers connected to it.'],
   ['Two of us share one computer. Do we share a profile?', 'Only if you share one Windows login. With separate logins you each get your own.'],
   ['What happens to my games if the server is off?', 'Installed games keep working as always. You just can’t install new ones until it’s back.'],

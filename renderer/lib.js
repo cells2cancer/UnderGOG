@@ -102,7 +102,7 @@ export function Modal({ title, children, wide, foot, onClose, cls = '' }) {
     <header><h2>${title}</h2><button class="icon-btn" aria-label="Close" onClick=${close}><${Icon} n="x" /></button></header>
     <div class="modal-body">${children}</div>${foot && html`<footer>${foot}</footer>`}</div></div>`;
 }
-export const confirm = (title, body, yes, fn, kind = 'primary') => set({ modal: { type: 'confirm', title, body, yes, fn, kind } });
+export const confirm = (title, body, yes, fn, kind = 'primary', alt) => set({ modal: { type: 'confirm', title, body, yes, fn, kind, alt } });
 export const Toggle = ({ on, set: s, label, note }) => html`<label class="toggle"><input type="checkbox" checked=${on} onChange=${e => s(e.target.checked)} /><i></i><span>${label}${note && html`<small>${note}</small>`}</span></label>`;
 
 

@@ -52,6 +52,8 @@ class Remote {
   constructor(cfg) { Object.assign(this, cfg); }
   head() { return { Authorization: 'Bearer ' + this.token }; }
   async json(p, q = {}, timeout = 60000) { return readJson(await request(`${this.url}${p}?${enc(q)}`, { headers: this.head(), timeout })); }
+  async post(p, o) { return readJson(await request(this.url + p, { method: 'POST', headers: this.head(), body: JSON.stringify(o), timeout: 20000 })); }
+  async wiki(p, q) { const r = await this.stream('/ug/wiki', { p, q }), l = []; for await (const b of r) l.push(b); return { body: Buffer.concat(l), type: r.headers['x-type'] || 'application/octet-stream', status: +r.headers['x-status'] || 200 }; }
   async stream(p, q = {}, from = 0) {
     const r = await request(`${this.url}${p}?${enc(q)}`, { headers: { ...this.head(), ...(from ? { Range: `bytes=${from}-` } : {}) }, timeout: 45000 });
     if (r.statusCode >= 400) await readJson(r);

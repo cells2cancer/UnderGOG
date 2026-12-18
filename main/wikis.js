@@ -4,7 +4,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const zlib = require('zlib');
-const { readJson, writeJson, exists, sleep } = require('./util');
+const { readJson, writeJson, exists, sleep, freeSpace } = require('./util');
 
 const ALL = {
   'uesp.net_en_all': { name: 'UESP, the Elder Scrolls wiki', by: 'the Unofficial Elder Scrolls Pages', mb: 1250 },
@@ -12,8 +12,8 @@ const ALL = {
   'terraria.wiki.gg_en_all': { name: 'The Terraria Wiki', by: 'the official Terraria Wiki', mb: 1320 },
 };
 const CATALOG = 'https://opds.library.kiwix.org/catalog/v2/entries?count=10&name=';
-let dir, net, tell = () => {}, have = {}; const open = new Map(), now = new Map();
-async function init(d, fetcher, onChange) { dir = path.join(d, 'wikis'); net = fetcher; tell = onChange || tell; have = await readJson(path.join(dir, 'wikis.json'), {}); for (const [k, v] of Object.entries(have)) if (!(await exists(path.join(dir, v.file)))) delete have[k]; }
+let dir, net, tell = () => {}, have = {}, want = []; const errs = {}, open = new Map(), now = new Map();
+async function init(d, fetcher, onChange) { dir = path.join(d, 'wikis'); net = fetcher; tell = onChange || tell; have = await readJson(path.join(dir, 'wikis.json'), {}); for (const [k, v] of Object.entries(have)) if (!(await exists(path.join(dir, v.file)))) delete have[k]; want = (await readJson(path.join(dir, 'want.json'), [])).filter(k => ALL[k]); }
 
 // ---- reading the file ----
 class Zim {
@@ -86,14 +86,22 @@ function unpack(b) {
 const reader = async name => { const h = have[name]; if (!h) throw new Error('That wiki isn’t on this computer yet.'); if (!open.has(name)) open.set(name, Zim.open(path.join(dir, h.file)).catch(e => { open.delete(name); throw e; })); return open.get(name); };
 const CSP = "default-src uc: data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors uc:";
 const shell = fs.readFileSync(path.join(__dirname, 'guides', 'wiki.html'), 'utf8');
-// Answers addresses like uc://wiki/<wiki>/C/Page. Nothing is ever asked from the internet.
-async function serve(u) {
-  const p = decodeURIComponent(u.pathname.slice(1)), i = p.indexOf('/'), name = p.slice(0, i), rest = p.slice(i + 1), R = (b, type, status = 200, h = {}) => new Response(b, { status, headers: { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', ...h } });
-  if (!ALL[name]) return R('', 'text/plain', 404); const z = await reader(name);
+// One page, picture or search from a wiki on this computer. Nothing is ever asked from the internet.
+async function page(p, q = '') {
+  const i = p.indexOf('/'), name = p.slice(0, i), rest = p.slice(i + 1), R = (body, type, status = 200) => ({ body, type, status });
+  if (!Object.hasOwn(ALL, name) || !have[name]) return R('', 'text/plain', 404); const z = await reader(name);
   if (rest === '-/shell') { const h = await z.home(); return R(shell.replaceAll('%TITLE%', ALL[name].name).replace('%HOME%', h ? `../${h.ns}/${h.url.split('/').map(encodeURIComponent).join('/')}` : ''), 'text/html; charset=utf-8'); }
-  if (rest === '-/find') return R(JSON.stringify(await z.search(u.searchParams.get('q') || '')), 'application/json');
+  if (rest === '-/find') return R(JSON.stringify(await z.search(String(q).slice(0, 100))), 'application/json');
   const r = await z.get(rest[0], rest.slice(2)); if (!r) return R('<p style="font:16px sans-serif;padding:40px">That page isn’t in this offline copy.</p>', 'text/html; charset=utf-8', 404);
   return R(r.body, r.e.mime || 'application/octet-stream');
+}
+const reply = ({ body, type, status }) => new Response(body, { status, headers: { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff' } });
+const note = t => reply({ body: `<body style="font:16px 'Segoe UI',sans-serif;padding:40px;background:#0e1115;color:#dbe1e8">${t}`, type: 'text/html; charset=utf-8', status: 503 });
+// Answers addresses like uc://wiki/<wiki>/C/Page. The server is asked first. This computer's own copy is used when there is no server or it is off.
+async function serve(u, far) {   // far: how to ask the server, when the server has this wiki
+  const p = decodeURIComponent(u.pathname.slice(1)), q = u.searchParams.get('q') || '';
+  if (far) try { return reply(await far(p, q)); } catch { if (!have[p.split('/')[0]]) return note('Your server isn’t answering. Check that UnderGOG Server is running, then open this wiki again.'); }
+  return reply(await page(p, q));
 }
 
 // ---- downloading, which can stop and go on later ----
@@ -103,14 +111,16 @@ async function newest(name) {
   const b = l.sort((a, c) => c.size - a.size)[0]; if (!b) throw new Error('Kiwix doesn’t have that wiki right now.');
   const url = b.href.replace(/\.meta4$/, ''); if (!/^https:\/\/([\w-]+\.)*kiwix\.org\//.test(url)) throw new Error('Kiwix gave an address that doesn’t look right.'); return { url, size: b.size, file: path.basename(new URL(url).pathname) };
 }
-async function get(name) {
-  if (!ALL[name] || now.has(name)) return; const job = { done: 0, total: ALL[name].mb * 1048576, stop: false }; now.set(name, job); tell();
+// src copies it from the server at home. It is the very same file, so either one can finish what the other began.
+async function get(name, src) {
+  if (!ALL[name] || now.has(name)) return; const job = { done: 0, total: ALL[name].mb * 1048576, stop: false }; now.set(name, job); delete errs[name]; tell();
   try {
-    const n = await newest(name), part = path.join(dir, n.file + '.part'); await fsp.mkdir(dir, { recursive: true }); job.total = n.size || job.total; let t = 0;
+    await wish(name, true);
+    const n = src ? src.file : await newest(name); if (!/^[\w.-]+\.zim$/.test(n.file)) throw new Error('That wiki has a name that doesn’t look right.'); if (have[name] && have[name].file === n.file) return await wish(name, false); const part = path.join(dir, n.file + '.part'); job.total = n.size || job.total; let t = 0;
     for (let tries = 0; ; ) {
       const from = await fsp.stat(part).then(s => s.size, () => 0); if (n.size && from >= n.size) break; job.done = from;
       try {
-        const r = await net(n.url, { headers: from ? { Range: `bytes=${from}-` } : {} }); if (!r.ok) throw Object.assign(new Error('Kiwix isn’t answering right now. Try again later.'), { hard: r.status < 500 && r.status !== 429 });
+        const r = src ? await src.read(from) : await net(n.url, { headers: from ? { Range: `bytes=${from}-` } : {} }); if (!r.ok) throw Object.assign(new Error('Kiwix isn’t answering right now. Try again later.'), { hard: r.status < 500 && r.status !== 429 });
         const add = from && r.status === 206, w = await fsp.open(part, add ? 'a' : 'w'); if (!add) job.done = 0;
         try { for await (const b of r.body) { if (job.stop) { r.body.cancel && r.body.cancel().catch(() => {}); throw Object.assign(new Error('stopped'), { hard: true, quiet: true }); } await w.write(b); job.done += b.length; tries = 0; if (Date.now() - t > 500) { t = Date.now(); tell(); } } } finally { await w.close(); }
         if (!n.size || job.done >= n.size) break;
@@ -118,9 +128,20 @@ async function get(name) {
     }
     const f = path.join(dir, n.file); const z = await Zim.open(part); await z.home(); await z.f.close(); await fsp.rename(part, f);
     const old = have[name]; have[name] = { file: n.file, size: n.size, at: Date.now() }; await writeJson(path.join(dir, 'wikis.json'), have); if (old && old.file !== n.file) { const o = open.get(name); open.delete(name); if (o) (await o).f.close(); await fsp.rm(path.join(dir, old.file), { force: true }); }
+    await wish(name, false); for (const x of await fsp.readdir(dir)) if (x.endsWith('.part') && x.startsWith(name + '_')) await fsp.rm(path.join(dir, x), { force: true });
   } finally { now.delete(name); tell(); }
 }
-const stop = name => { const j = now.get(name); if (j) j.stop = true; };
+// What someone asked for is written down, so a download that was cut off by a restart or a dead connection goes on by itself.
+async function wish(name, on) { want = [...want.filter(k => k !== name), ...(on ? [name] : [])]; await fsp.mkdir(dir, { recursive: true }); await writeJson(path.join(dir, 'want.json'), want); }
+async function start(name, say = () => {}, src = null) {
+  const v = Object.hasOwn(ALL, name) && view()[name]; if (!v || v.busy) return;
+  const f = await freeSpace(path.dirname(dir)).catch(() => null), part = (await fsp.readdir(dir).catch(() => [])).find(x => x.endsWith('.part') && x.startsWith(name + '_')), got = part ? (await fsp.stat(path.join(dir, part))).size : 0;
+  if (f && f.free != null && f.free < (v.size - got) * 1.1) throw new Error('There isn’t enough free space on that drive for this wiki.');
+  get(name, src).then(() => say(`${v.name} is saved on this computer.`, 'ok'), e => { if (e.quiet) return; errs[name] = /ENOTFOUND|EAI_AGAIN|INTERNET|fetch failed|ERR_/i.test(e.message) ? 'No internet right now. It goes on by itself later' : e.message; say(errs[name].replace(/([^.])$/, '$1.'), 'bad'); tell(); });
+}
+const resume = src => { for (const k of want) if (!now.has(k)) start(k, undefined, typeof src === 'function' ? src(k) : null).catch(() => {}); };
+const file = name => (Object.hasOwn(have, name) ? path.join(dir, have[name].file) : null);
+const stop = async name => { const j = now.get(name); if (j) j.stop = true; delete errs[name]; await wish(name, false); tell(); };
 async function remove(name) { const h = have[name]; if (!h) return; const o = open.get(name); open.delete(name); if (o) await (await o).f.close(); delete have[name]; await writeJson(path.join(dir, 'wikis.json'), have); await fsp.rm(path.join(dir, h.file), { force: true }); tell(); }
-const view = () => Object.fromEntries(Object.entries(ALL).map(([k, v]) => [k, { name: v.name, size: have[k] ? have[k].size : v.mb * 1048576, ready: !!have[k], busy: now.has(k) ? { done: now.get(k).done, total: now.get(k).total } : null }]));
-module.exports = { init, get, stop, remove, view, serve, ALL, Zim, _: { reader } };
+const view = () => Object.fromEntries(Object.entries(ALL).map(([k, v]) => [k, { name: v.name, size: have[k] ? have[k].size : v.mb * 1048576, file: have[k] ? have[k].file : null, ready: !!have[k], busy: now.has(k) ? { done: now.get(k).done, total: now.get(k).total } : null, error: errs[k] || null }]));
+module.exports = { init, get, start, resume, page, file, stop, remove, view, serve, ALL, Zim, _: { reader, net: f => { net = f; } } };

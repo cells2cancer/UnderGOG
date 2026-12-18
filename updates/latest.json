@@ -1,12 +1,12 @@
 {
-  "version": "2.2.0",
-  "file": "undergog-2.2.0.asar",
-  "size": 3314505,
-  "sha256": "d604a1404ea5600b9da93dc89155263ff116507f83b41261a9d62d62efb35254",
+  "version": "2.2.1",
+  "file": "undergog-2.2.1.asar",
+  "size": 3326043,
+  "sha256": "e8eb6d6557dc7a894b53d1db87eb2f9b4aa7fd6f7903784e7bec2e50097958a3",
   "needs": "2.1.0",
   "notes": [
-    "A guide for every game: controls, how to play, crafting, cheats and fixes, saved for offline",
-    "New games get their guide by themselves",
-    "Whole offline wikis for The Elder Scrolls, Stardew Valley and Terraria"
+    "Whole wikis can live on your server: downloaded once, read from every PC and phone",
+    "Or keep a copy on your own PC, with or without a server",
+    "A wiki download that gets cut off carries on by itself"
   ]
 }

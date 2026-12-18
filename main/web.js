@@ -2,7 +2,7 @@
 // UnderGOG in a web browser: look through the library and download installers. Served by UnderGOG Server, same code, same home-network rule.
 const path = require('path');
 const fsp = require('fs').promises;
-const meta = require('./meta'), guides = require('./guides');
+const meta = require('./meta'), guides = require('./guides'), wikis = require('./wikis');
 const { inside } = require('./util');
 
 const DIR = path.join(__dirname, '..', 'renderer');
@@ -24,7 +24,7 @@ function list(lib) {
 }
 function one(lib, g) {
   const d = lib.detail(g.key);
-  return links({ key: g.key, title: g.title, art: d.art, about: d.about, summary: d.summary, genres: d.genres, features: d.features, developers: d.developers, release: d.release, score: d.score, screens: d.screens, serials: d.serials, requirements: d.requirements,
+  const w = d.wiki && wikis.view()[d.wiki]; return links({ key: g.key, title: g.title, wiki: w && w.ready ? { id: d.wiki, name: w.name } : null, art: d.art, about: d.about, summary: d.summary, genres: d.genres, features: d.features, developers: d.developers, release: d.release, score: d.score, screens: d.screens, serials: d.serials, requirements: d.requirements,
     units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: !!u.incomplete, files: u.files.map(f => ({ name: f.name, size: f.size })) })),
     extras: g.extras.map(({ name, title, size, type }) => ({ name, title, size, type })) }, g);
 }
@@ -56,6 +56,12 @@ async function handle(srv, q, r, u, ip) {
   const d = srv.device(q); if (!d) return no(401, 'Enter the connect code.');
   srv.seen(d);
   if (p === '/web/games') { srv.json(r, 200, { name: srv.cfg.name, games: list(lib) }); return true; }
+  // A whole wiki saved on the server. Its pages can't run scripts here, so they can never act as the person reading them.
+  if (p.startsWith('/web/wiki/')) {
+    let w; try { w = await wikis.page(decodeURIComponent(p.slice(10)), a('q')); } catch { return no(404, 'Not found'); }
+    const shell = p.endsWith('/-/shell'), b = Buffer.from(w.body);
+    r.writeHead(w.status, { 'Content-Type': w.type, 'Content-Length': b.length, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, max-age=600', 'Content-Security-Policy': `default-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src ${shell ? "'unsafe-inline'" : "'none'"}; frame-ancestors 'self'; form-action 'none'; base-uri 'self'` }); r.end(b); return true;
+  }
   const img = /^\/web\/i\/(art|pic|shot|bg)\/([^/]+)(?:\/([^/]+))?(?:\/(full))?$/.exec(p);
   const g = lib.games.find(x => shown(x) && x.key === (img ? decodeURIComponent(img[2]) : a('k'))); if (!g) return no(404, 'That game isn’t on the server any more.');
   if (img) {
