@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef, useMemo, useStore, store, set, call, go, back, openGame, gameOf, jobOf, size, hours, ago, date, eta, pct, plural, phase, TYPES, TYPE_ICON, Icon, Img, Menu, Toggle, toast, confirm, sortOf, FILTERS } from './lib.js';
+import { html, render, useState, useEffect, useRef, useMemo, useStore, store, set, call, go, back, openGame, gameOf, jobOf, size, hours, ago, date, eta, pct, plural, phase, TYPES, TYPE_ICON, Icon, Img, Menu, Toggle, toast, confirm, sortOf, FILTERS, combo, keyName, UpdatePill, UpdateRow } from './lib.js';
 import { GamePage, gameMenu, play, install, ExtraRow, newCollection } from './game.js';
 import { Modals } from './modals.js';
 import { Profile } from './profile.js';
@@ -39,7 +39,7 @@ function Top() {
     ${s.scan && s.scan.busy && html`<span class="scan"><span class="spin"></span>${s.scan.text}</span>`}
     ${!(s.scan && s.scan.busy) && s.pics && s.pics.busy && html`<span class="scan" title="Screenshots and pictures are being saved on this computer"><span class="spin"></span>Saving for offline… ${Math.floor((s.pics.have / s.pics.total) * 100)}%</span>`}
     ${a && html`<button class="mini" onClick=${() => go('downloads')}><span>${a.title}</span><i><b style="width:${pct(a)}%"></b></i></button>`}
-    ${s.offline.length > 0 && html`<button class="off-pill" onClick=${() => { call('rescan'); }}><${Icon} n="warn" s=${13} />${s.settings.mode === 'server' ? 'Server' : 'Backup'} offline. Try again</button>`}</header>`;
+    ${s.offline.length > 0 && html`<button class="off-pill" onClick=${() => { call('rescan'); }}><${Icon} n="warn" s=${13} />${s.offline.includes('server') ? 'Server' : s.settings.mode === 'server' ? 'Your own folder' : 'Backup'} offline. Try again</button>`}<${UpdatePill} u=${s.update} /></header>`;
 }
 
 function Side() {
@@ -65,7 +65,7 @@ export function Cover({ g }) {
     ${!busy && !g.running && (g.installed || (g.backedUp && !g.offline)) && html`<button class="cvgo ${g.installed ? 'go' : 'get'}" title=${g.installed ? 'Play' : 'Install'} aria-label=${`${g.installed ? 'Play' : 'Install'} ${g.title}`} onClick=${() => (g.installed ? play(g.key) : install(g.key))}><${Icon} n=${g.installed ? 'play' : 'down'} s=${14} /></button>`}</div>`;
 }
 
-const EMPTY = { type: '', kind: [], play: [], feat: [], done: '' };
+const EMPTY = { type: '', kind: [], play: [], feat: [], src: [], done: '' };
 const SHOWN = { hidden: 'Hidden games', missing: 'Not backed up yet' }, DONE = { new: 'Never played', played: 'Already played', rated: 'Rated by me' };
 // Every filter that is on right now, with a way to take just that one off.
 function picked(f) {
@@ -79,7 +79,7 @@ function FilterPanel() {
   const count = (row, test) => visible({ ...s, filter: { ...f, [row]: Array.isArray(f[row]) ? [] : '' } }).filter(test).length;
   const opt = (t, on, n, fn) => (n || on) && html`<button class="opt ${on ? 'on' : ''}" aria-pressed=${on} onClick=${fn}>${t}<small>${n}</small></button>`;
   const line = (t, l) => { const x = l.filter(Boolean); return x.length > 0 && html`<div class="f-row"><h4>${t}</h4><div>${x}</div></div>`; };
-  return html`<div class="f-panel">${Object.entries(FILTERS).map(([k, [t, names, at]]) => line(t, names.map(n => opt(n, f[k].includes(n), count(k, g => g[at].includes(n)), () => put({ [k]: f[k].includes(n) ? f[k].filter(y => y !== n) : [...f[k], n] })))))}
+  return html`<div class="f-panel">${Object.entries(FILTERS).filter(([k]) => k !== 'src' || store.games.some(g => g.own)).map(([k, [t, names, at]]) => line(t, names.map(n => opt(n, f[k].includes(n), count(k, g => g[at].includes(n)), () => put({ [k]: f[k].includes(n) ? f[k].filter(y => y !== n) : [...f[k], n] })))))}
     ${line('Yours', [opt(DONE.new, f.done === 'new', count('done', g => !g.played && !g.last), () => put({ done: f.done === 'new' ? '' : 'new' })), opt(DONE.played, f.done === 'played', count('done', g => g.played || g.last), () => put({ done: f.done === 'played' ? '' : 'played' })), opt(DONE.rated, f.done === 'rated', count('done', g => g.rating), () => put({ done: f.done === 'rated' ? '' : 'rated' }))])}
     ${line('Comes with', Object.entries(TYPES).map(([k, t]) => opt(t, f.type === k, count('type', g => g.extras[k]), () => put({ type: f.type === k ? '' : k }))))}
     ${line('Also show', [opt(SHOWN.hidden, f.show === 'hidden', s.games.filter(g => g.hidden).length, () => put({ show: f.show === 'hidden' ? 'all' : 'hidden' })), opt(SHOWN.missing, f.show === 'missing', s.games.filter(g => !g.backedUp && !g.installed).length, () => put({ show: f.show === 'missing' ? 'all' : 'missing' }))])}</div>`;
@@ -151,6 +151,27 @@ function Extras() {
 }
 
 // ---------- settings ----------
+const KEYS = [['shot', 'Take a screenshot', 'While playing a game you started from UnderGOG', 'F12'], ['show', 'Show UnderGOG', 'While playing, to bring this window up', ''], ['search', 'Search your games', 'In this window', 'Ctrl+F'], ['back', 'Go back', 'In this window', 'Alt+Left']];
+function Keys({ keys }) {
+  const [on, setOn] = useState(null), [err, setErr] = useState('');
+  useEffect(() => {
+    if (!on) return;
+    window.__rec = true; call('holdKeys', true);
+    const put = async e => {
+      if (e.type === 'keyup' && e.key !== 'PrintScreen') return;
+      e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+      if (e.key === 'Escape') { setOn(null); return; }
+      const k = combo(e); if (!k) return;
+      try { await window.uc.call('setKey', on, k); setErr(''); setOn(null); } catch (x) { setErr(x.message); }
+    };
+    addEventListener('keydown', put, true); addEventListener('keyup', put, true);
+    return () => { window.__rec = false; removeEventListener('keydown', put, true); removeEventListener('keyup', put, true); setTimeout(() => call('holdKeys', false), 400); };
+  }, [on]);
+  const start = n => { setErr(''); setOn(on === n ? null : n); }, put = (n, k) => { setOn(null); setErr(''); window.uc.call('setKey', n, k).catch(x => toast(x.message, 'bad')); };
+  return html`<ul class="keys">${KEYS.map(([n, t, d, def]) => html`<li key=${n}><span><b>${t}</b><small>${d}</small>${on === n && err && html`<small class="bad-t" role="alert">${err}</small>`}</span>
+    <button class="btn key ${on === n ? 'rec' : ''}" aria-label=${`${t}: ${keys[n] || 'no key'}. Change`} onClick=${() => start(n)} onBlur=${() => on === n && setOn(null)}>${on === n ? 'Press a key…' : keyName(keys[n]) || 'No key'}</button>
+    <span class="key-do">${keys[n] !== def && def && html`<button class="link" onClick=${() => put(n, def)}>Use ${keyName(def)}</button>`}${keys[n] && html`<button class="link" onClick=${() => put(n, '')}>Turn off</button>`}</span></li>`)}</ul><p class="dim small">Click a key, then press the new one. You can hold Ctrl, Alt or Shift with it. Esc cancels.</p>`;
+}
 function Settings() {
   const s = useStore(), c = s.settings, sv = p => call('set', p), [sp, setSp] = useState({}), [cache, setCache] = useState(null);
   useEffect(() => { (c.libraries || []).forEach(d => call('freeSpace', d).then(r => r && setSp(x => ({ ...x, [d]: r })))); }, [JSON.stringify(c.libraries)]);
@@ -159,16 +180,18 @@ function Settings() {
   const rows = (l, k, extra) => html`<ul class="paths act">${l.map(d => html`<li><span>${d}${extra && extra(d)}</span><button class="icon-btn" aria-label=${`Remove ${d}`} disabled=${l.length < 2} onClick=${() => sv({ [k]: l.filter(x => x !== d) })}><${Icon} n="x" s=${13} /></button></li>`)}</ul>`;
   return html`<div class="page settings">
     <section><h2>Where your games are</h2><div class="pick2" role="radiogroup" aria-label="Where your games are"><label class=${c.mode === 'server' ? 'on' : ''}><input type="radio" name="mode" checked=${c.mode === 'server'} onChange=${e => { if (c.server) sv({ mode: 'server' }); else { e.target.checked = false; connect(); } }} /><span><b>On a server</b><small>Another computer at home runs UnderGOG Server</small></span></label><label class=${c.mode === 'folder' ? 'on' : ''}><input type="radio" name="mode" checked=${c.mode === 'folder'} onChange=${e => { if (c.roots.length) sv({ mode: 'folder' }); else { e.target.checked = false; pickRoot(); } }} /><span><b>In a folder</b><small>On this computer, or a drive it can open</small></span></label></div>
-      ${c.mode === 'server' && c.server && html`<ul class="paths act"><li><span><b>${c.server.name}</b> <small>${s.offline.length ? html`<b class="warn-t">can't be reached</b>` : 'connected'}, ${c.server.url.replace(/^http:\/\//, '')}</small></span></li></ul><div class="row"><button class="btn" onClick=${() => call('rescan')}><${Icon} n="refresh" s=${14} />Look for new games</button><button class="btn" onClick=${connect}>Connect to a different server…</button><button class="btn" onClick=${() => confirm(`Disconnect from ${c.server.name}?`, html`<p>Games you've installed stay in your library and keep working. Your play time, ratings and reviews are kept. You can connect again any time with the code.</p>`, 'Disconnect', () => call('forgetServer'))}>Disconnect</button></div>`}
+      ${c.mode === 'server' && c.server && html`<ul class="paths act"><li><span><b>${c.server.name}</b> <small>${s.offline.includes('server') ? html`<b class="warn-t">can't be reached</b>` : 'connected'}, ${c.server.url.replace(/^http:\/\//, '')}</small></span></li></ul><div class="row"><button class="btn" onClick=${() => call('rescan')}><${Icon} n="refresh" s=${14} />Look for new games</button><button class="btn" onClick=${connect}>Connect to a different server…</button><button class="btn" onClick=${() => confirm(`Disconnect from ${c.server.name}?`, html`<p>Games you've installed stay in your library and keep working. Your play time, ratings and reviews are kept. You can connect again any time with the code.</p>`, 'Disconnect', () => call('forgetServer'))}>Disconnect</button></div>
+        <h3 class="own-h">Your own GOG games too</h3><p class="dim">Have your own GOG account? Back it up with gogrepoc on this computer, then add that folder. Your games show up next to the server's. Only you see them.</p>${c.mine.length > 0 && html`<ul class="paths act">${c.mine.map(d => html`<li><span>${d}${s.offline.includes(d) ? html` <b class="warn-t">can't be reached</b>` : html` <small>${plural(s.games.filter(g => g.own).length, 'game')}</small>`}</span><button class="icon-btn" aria-label=${`Remove ${d}`} onClick=${() => sv({ mine: c.mine.filter(x => x !== d) })}><${Icon} n="x" s=${13} /></button></li>`)}</ul>`}<div class="row"><button class="btn" onClick=${() => folder('Pick the folder with your own GOG games', d => sv({ mine: [...new Set([...c.mine, d])] }))}>Add my own GOG folder…</button></div>`}
       ${c.mode !== 'server' && html`${rows(c.roots, 'roots', d => s.offline.includes(d) && html` <b class="warn-t">can't be reached</b>`)}<div class="row"><button class="btn" onClick=${() => folder('Pick a GOG backup folder', d => sv({ roots: [...new Set([...c.roots, d])], mode: 'folder' }))}>Add folder…</button>${c.roots.length > 0 && html`<button class="btn" disabled=${s.scan && s.scan.busy && !s.scan.quiet} onClick=${() => call('rescan')}><${Icon} n="refresh" s=${14} />Look for new games</button><button class="btn" onClick=${() => confirm('Check the whole backup?', html`<p>This reads every file in your backup over the network and compares it with GOG's checksums. It can take many hours. You can pause it.</p>`, 'Start', () => { call('checkBackup', '*'); go('downloads'); })}><${Icon} n="shield" s=${14} />Check every backup file</button>`}</div>`}
       ${s.warnings.map(w => html`<p class="warn-t">${w}</p>`)}<${Toggle} on=${!c.hideMissing} set=${v => sv({ hideMissing: !v })} label="Also list games I own that aren't backed up yet" /></section>
     <section><h2>Where games install</h2>${rows(c.libraries, 'libraries', d => sp[d] && html` <small>${sp[d].free == null ? 'drive not found' : size(sp[d].free) + ' free'}</small>`)}<div class="row"><button class="btn" onClick=${() => folder('Pick a folder for your games', d => sv({ libraries: [...new Set([...c.libraries, d])] }))}>Add location…</button></div>
       <label class="field short">Preferred language<select value=${c.lang} onChange=${e => sv({ lang: e.target.value })}>${['English', 'Deutsch', 'español', 'français', 'italiano', 'polski', 'português', 'русский', '日本語'].map(l => html`<option value=${l} selected=${c.lang === l}>${l}</option>`)}</select></label></section>
     <section><h2>Offline copy</h2><p>${!s.pics ? 'Checking what is saved…' : s.pics.have >= s.pics.total && !s.pics.busy ? html`<b>Everything is saved on this computer.</b> ${s.pics.have.toLocaleString()} pictures, plus the About text, details and patch notes for ${plural(s.pics.games || s.games.length, 'game')}.` : `${s.pics.have.toLocaleString()} of ${s.pics.total.toLocaleString()} pictures saved${s.pics.busy ? '…' : (c.mode === 'server' ? '. The rest will be copied when the server is reachable.' : '. The rest will be saved next time there is internet.')}`}</p>
       <div class="row"><button class="btn" disabled=${s.pics && s.pics.busy} onClick=${() => call('keepOffline')}>Save anything missing now</button></div></section>
-    <section><h2>While playing</h2><label class="field short">Screenshot key<select value=${c.shotKey} onChange=${e => sv({ shotKey: e.target.value })}>${['F12', 'F11', 'F10', 'F9', 'PrintScreen'].map(k => html`<option value=${k} selected=${c.shotKey === k}>${k}</option>`)}<option value="" selected=${!c.shotKey}>Off</option></select><small>Saved in ${c.shotDir || s.shotRoot}, with a folder for each game.</small></label><button class="link" onClick=${() => folder('Pick where screenshots go', d => sv({ shotDir: d }))}>Keep screenshots somewhere else…</button><${Toggle} on=${c.autoSaveBackup} set=${v => sv({ autoSaveBackup: v })} label="Back up saves after I play" note=${c.saveStore} /><button class="link" onClick=${() => folder('Pick where save backups go', d => sv({ saveStore: d }))}>Keep save backups somewhere else…</button></section>
-    <section><h2>App</h2><${Toggle} on=${c.closeToTray} set=${v => sv({ closeToTray: v })} label="Keep running by the clock when I close the window" /><${Toggle} on=${c.startWithWindows} set=${v => sv({ startWithWindows: v })} label="Start with Windows" /><${Toggle} on=${c.notify} set=${v => sv({ notify: v })} label="Show notifications" />
-      <div class="row">${c.mode !== 'server' && html`<button class="btn" onClick=${() => { call('refreshArt'); toast('Getting fresh artwork for every game.'); }}>Download all artwork again</button>`}<button class="btn" onClick=${async () => { await call('clearCache'); setCache(0); toast('Cleared.'); }}>Clear opened extras${cache ? ` (${size(cache)})` : ''}</button><button class="btn" onClick=${() => call('exit')}>Exit UnderGOG</button></div><p class="dim small">UnderGOG ${s.version}. Not affiliated with GOG or Valve. Artwork and descriptions come from GOG's public pages.</p></section></div>`;
+    <section><h2>While playing</h2><p class="dim">Screenshots are saved in ${c.shotDir || s.shotRoot}, with a folder for each game. <button class="link" onClick=${() => call('openShots')}>Open folder</button></p><button class="link" onClick=${() => folder('Pick where screenshots go', d => sv({ shotDir: d }))}>Keep screenshots somewhere else…</button><${Toggle} on=${c.autoSaveBackup} set=${v => sv({ autoSaveBackup: v })} label="Back up saves after I play" note=${c.saveStore} /><button class="link" onClick=${() => folder('Pick where save backups go', d => sv({ saveStore: d }))}>Keep save backups somewhere else…</button></section>
+    <section><h2>Keys</h2><${Keys} keys=${c.keys} /></section>
+    <section><h2>App</h2><${UpdateRow} u=${s.update} version=${s.version} /><${Toggle} on=${c.closeToTray} set=${v => sv({ closeToTray: v })} label="Keep running by the clock when I close the window" /><${Toggle} on=${c.startWithWindows} set=${v => sv({ startWithWindows: v })} label="Start with Windows" /><${Toggle} on=${c.notify} set=${v => sv({ notify: v })} label="Show notifications" />
+      <div class="row">${c.mode !== 'server' && html`<button class="btn" onClick=${() => { call('refreshArt'); toast('Getting fresh artwork for every game.'); }}>Download all artwork again</button>`}<button class="btn" onClick=${async () => { await call('clearCache'); setCache(0); toast('Cleared.'); }}>Clear opened extras${cache ? ` (${size(cache)})` : ''}</button><button class="btn" onClick=${() => call('exit')}>Exit UnderGOG</button></div><p class="dim small">Not affiliated with GOG or Valve. Artwork and descriptions come from GOG's public pages.</p></section></div>`;
 }
 
 function App() {
@@ -180,8 +203,12 @@ function App() {
 const prep = v => ({ ...v, games: v.games.map(g => ({ ...g, ...sortOf(g), sortKey: words(g.title).replace(/^(the|a|an) /, ''), hay: words([g.title, g.dev, ...g.genres, ...g.tags, ...(g.series || [])].join(' ')) })) });
 window.uc.on((ch, d) => {
   if (ch === 'pics') set({ pics: d }); else if (ch === 'library') set(prep(d)); else if (ch === 'jobs') set({ jobs: d }); else if (ch === 'scan') { set({ scan: d }); if (!d.busy && d.text) toast(d.text, 'warn'); } else if (ch === 'toast') toast(d.text, d.kind);
-  else if (ch === 'open') openGame(d); else if (ch === 'nav') go(d); else if (ch === 'ask') set({ modal: { type: 'ask', ...d } }); else if (ch === 'captured') { set({ captured: Date.now() }); } else if (ch === 'unpack') set(s => ({ unpack: { ...s.unpack, [d.key + '|' + d.name]: d.p } }));
+  else if (ch === 'open') openGame(d); else if (ch === 'nav') go(d); else if (ch === 'ask') set({ modal: { type: 'ask', ...d } }); else if (ch === 'update') set({ update: d }); else if (ch === 'captured') { set({ captured: Date.now() }); } else if (ch === 'unpack') set(s => ({ unpack: { ...s.unpack, [d.key + '|' + d.name]: d.p } }));
 });
-addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); document.getElementById('q')?.focus(); } if (e.altKey && e.key === 'ArrowLeft') back(); });
+addEventListener('keydown', e => {
+  if (window.__rec || e.repeat) return; const k = combo(e), K = store.settings && store.settings.keys; if (!k || !K) return;
+  if (k === K.search) { e.preventDefault(); document.getElementById('q')?.focus(); } else if (k === K.back) { e.preventDefault(); back(); }
+  else if (k === K.shot && !store.games.some(g => g.running)) { e.preventDefault(); toast(`${keyName(k)} takes a screenshot while you’re playing a game you started from UnderGOG.`); }
+});
 addEventListener('mouseup', e => { if (e.button === 3) back(); });
 call('state').then(v => { if (v) set({ ...prep(v), ready: true }); render(html`<${App} />`, document.getElementById('app')); });

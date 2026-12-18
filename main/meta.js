@@ -160,8 +160,8 @@ async function fetchMeta(game, { force = false, altId = null } = {}) {
 
 // ---- every picture a game page shows, saved ahead of time so it is there with no internet ----
 const picName = u => 'p-' + crypto.createHash('sha1').update(u).digest('hex').slice(0, 20) + '.img';
-let fromServer = null;                          // set when a server supplies the pictures instead of GOG
-const useServer = fn => { fromServer = fn; };
+let fromServer = null, isServers = () => true;                          // set when a server supplies the pictures instead of GOG
+const useServer = (fn, whose) => { fromServer = fn; isServers = whose || (() => true); };
 async function adopt(key, m) { if (!m) return; mem.set(key, m); await writeJson(path.join(slot(key), 'meta.json'), m); }
 const picUrl = new Map();                         // file name -> address, for pictures not saved yet
 let gone = null;
@@ -189,7 +189,7 @@ async function savePicture(key, url) {
   const f = path.join(slot(key), picName(url));
   if (await exists(f)) return f;
   if (!okUrl(url)) return null;
-  if (fromServer) return fromServer(key, picName(url), f);
+  if (fromServer && isServers(key)) return fromServer(key, picName(url), f);
   const c = new AbortController(), t = setTimeout(() => c.abort(), 240000);
   try {
     const r = await net(url, { signal: c.signal });

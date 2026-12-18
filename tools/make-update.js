@@ -1,0 +1,16 @@
+// Packs the app files into one small update and writes the note the Update button reads.
+//   node tools/make-update.js "First change" "Second change"
+const asar = require('@electron/asar'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
+const root = path.join(__dirname, '..'), pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'))), out = process.env.OUT || path.join(root, 'updates'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ug-')), file = `undergog-${pkg.version}.asar`;
+(async () => {
+  for (const d of ['main', 'renderer', 'assets']) fs.cpSync(path.join(root, d), path.join(dir, d), { recursive: true });
+  const need = ['yauzl', ...Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'node_modules/yauzl/package.json'))).dependencies || {})];
+  for (const d of need) fs.cpSync(path.join(root, 'node_modules', d), path.join(dir, 'node_modules', d), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'undergog', version: pkg.version, main: 'main/boot.js' }));
+  fs.mkdirSync(out, { recursive: true }); for (const f of fs.readdirSync(out)) if (f.endsWith('.asar')) fs.rmSync(path.join(out, f));
+  await asar.createPackage(dir, path.join(out, file)); fs.rmSync(dir, { recursive: true });
+  const b = fs.readFileSync(path.join(out, file));
+  // "needs" is the oldest installed setup this can run on. Raise it when Electron or a native part changes.
+  fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify({ version: pkg.version, file, size: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex'), needs: pkg.updateNeeds || '2.1.0', notes: process.argv.slice(2) }, null, 2) + '\n');
+  console.log(file, (b.length / 1e6).toFixed(2) + ' MB');
+})();

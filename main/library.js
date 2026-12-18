@@ -11,8 +11,8 @@ const win = require('./win');
 const series = require('./series');
 
 const DEFAULTS = {
-  mode: null, roots: [], server: null, libraries: ['C:\\GOG Games'], lang: 'English', closeToTray: true, startWithWindows: false,
-  autoSaveBackup: true, saveStore: '', shotDir: '', shotKey: 'F12', coverSize: 148, sort: 'title', sortRev: false, notify: true, hideMissing: true, volume: 0.8,
+  mode: null, roots: [], mine: [], server: null, libraries: ['C:\\GOG Games'], lang: 'English', closeToTray: true, startWithWindows: false,
+  autoSaveBackup: true, saveStore: '', shotDir: '', keys: { shot: 'F12', show: '', search: 'Ctrl+F', back: 'Alt+Left' }, coverSize: 148, sort: 'title', sortRev: false, notify: true, hideMissing: true, volume: 0.8,
 };
 
 const dir0 = l => l.dir;
@@ -27,6 +27,9 @@ class Library {
 
   async open(defaults = {}) {
     this.settings = { ...DEFAULTS, ...defaults, ...(await readJson(this.f('settings.json'), {})) };
+    // The screenshot key used to be a setting of its own.
+    const old = this.settings.shotKey; delete this.settings.shotKey;
+    const kept = (await readJson(this.f('settings.json'), {})).keys || (old === undefined ? {} : { shot: old }); this.settings.keys = { ...DEFAULTS.keys, ...kept };
     this.state = await readJson(this.f('state.json'), {});
     this.games = await readJson(this.f('library.json'), []);
     this.sizes = await readJson(this.f('sizes.json'), {});
@@ -46,7 +49,7 @@ class Library {
   connect(cfg) {
     this.remote = new Remote(cfg);
     const r = this.remote;
-    meta.useServer((key, name, dest) => r.save('/ug/asset', { k: key, f: name }, null, dest).catch(e => { if (e.status) return null; throw e; }));
+    meta.useServer((key, name, dest) => r.save('/ug/asset', { k: key, f: name }, null, dest).catch(e => { if (e.status) return null; throw e; }), key => !this.games.some(g => g.key === key && g.own));
   }
   disconnect() { this.remote = null; meta.useServer(null); }
   // What an installer holds, from the saved copy, the server or the file itself.
@@ -143,6 +146,15 @@ class Library {
     this.scanning = (async () => {
       const games = [], offline = [], warnings = [];
       const seen = new Set();
+      // own: these are this person's own games, next to the ones a server shares. One they both have is listed once, from the server.
+      const folder = async (root, own) => {
+        const add = g => {
+          if (own && games.some(x => x.remote && (x.key === g.key || norm(x.title) === norm(g.title)))) return;
+          if (own) g.own = true; else delete g.own;
+          while (seen.has(g.key)) g.key += '~'; seen.add(g.key); games.push(g);
+        };
+        try { const r = await scanRoot(root, this.f('store'), (a, b) => say(`Reading ${own ? 'your own games' : 'your backup'}… ${a} of ${b}`)); r.games.forEach(add); warnings.push(...r.warnings); } catch { offline.push(root); this.games.filter(g => g.root === root && !seen.has(g.key)).forEach(add); }
+      };
       if (this.settings.mode === 'server') {
         const mine = this.games.filter(g => g.remote);
         try {
@@ -151,16 +163,8 @@ class Library {
           this.rev = r.rev;
           for (const g of r.games) { Object.assign(g, { root: 'server', remote: true, dir: null }); for (const u of g.installers) inno.seed(u, u.gid); games.push(g); }
         } catch (e) { offline.push('server'); games.push(...mine); if (e.status === 401) warnings.push(e.message); this.rev = null; }
-      } else if (this.settings.mode === 'folder' || this.headless) for (const root of this.settings.roots) {
-        try {
-          const r = await scanRoot(root, this.f('store'), (a, b) => say(`Reading your backup… ${a} of ${b}`));
-          for (const g of r.games) { while (seen.has(g.key)) g.key += '~'; seen.add(g.key); games.push(g); }
-          warnings.push(...r.warnings);
-        } catch (e) {
-          offline.push(root);
-          this.games.filter(g => g.root === root).forEach(g => { if (!seen.has(g.key)) { seen.add(g.key); games.push(g); } });
-        }
-      }
+        for (const root of this.settings.mine || []) await folder(root, true);
+      } else if (this.settings.mode === 'folder' || this.headless) for (const root of this.settings.roots) await folder(root, false);
       // What is installed here, or has history here, never disappears because the server or folder changed.
       if (!this.headless) for (const g of this.games) {
         if (seen.has(g.key) || g.regId || games.some(x => x.key === g.key) || !(this.installOf(g) || this.hasHistory(g.key))) continue;
@@ -207,7 +211,7 @@ class Library {
 
   // Details and artwork first, then every screenshot and picture. Picks up where it left off.
   async keepOffline(force = false) {
-    if (this.settings.mode === 'server') return this.mirror();
+    if (this.settings.mode === 'server') { await this.mirror(); return this.keepOwn(); }
     if (this.keeping) { this.keepAgain = true; return; }
     this.keeping = true;
     try {
@@ -222,10 +226,16 @@ class Library {
     if (this.keepAgain) { this.keepAgain = false; this.keepOffline(); }
   }
 
+  // Their own games aren't on the server, so details and pictures for those come from GOG's public pages.
+  async keepOwn() {
+    const own = this.games.filter(g => g.own); if (!own.length || this._own) return; this._own = true;
+    try { await this.fetchAllMeta(false, own); this.push(); await meta.saveAll(own, () => {}); this.push(); } catch {} finally { this._own = false; }
+  }
+
   // With a server, everything it has already saved is copied from it. This computer never has to ask GOG.
   async mirror() {
     if (this.keeping) { this.keepAgain = true; return; }
-    if (!this.remote || this.offline.length) return;
+    if (!this.remote || this.offline.includes('server')) return;
     this.keeping = true;
     try {
       const r = this.remote, all = await r.json('/ug/assets', {}, 120000), todo = [[], [], []]; let have = 0;
@@ -248,9 +258,9 @@ class Library {
     if (this.keepAgain) { this.keepAgain = false; this.mirror(); }
   }
 
-  async fetchAllMeta(force = false) {
+  async fetchAllMeta(force = false, games = this.games) {
     if (this.metaBusy) return;
-    const todo = this.games.filter(g => force || !meta.fresh(meta.peek(g.key)));
+    const todo = games.filter(g => force || !meta.fresh(meta.peek(g.key)));
     if (!todo.length) return;
     this.metaBusy = true;
     let done = 0, fails = 0;
@@ -300,7 +310,7 @@ class Library {
     g.extras.forEach(e => (x[e.type] = (x[e.type] || 0) + 1));
     return {
       key: g.key, title: s.title || g.title, art: this.art(g), installed: !!i, path: i ? i.path : null, backedUp: g.backedUp, offline: this.offline.includes(g.root),
-      outside: !!g.regId, remote: !!g.remote, running: this.running.has(g.key), update: up, newer: this.newerOnGog(g), fav: !!s.fav, rating: s.rating || 0, hidden: !!s.hidden, cols: s.cols || [],
+      outside: !!g.regId, remote: !!g.remote, own: !!g.own, running: this.running.has(g.key), update: up, newer: this.newerOnGog(g), fav: !!s.fav, rating: s.rating || 0, hidden: !!s.hidden, cols: s.cols || [],
       played: this.timeOf(g), last: this.lastOf(g), size: g.size, isize: i && this.sizes[g.key] ? this.sizes[g.key].n : null, added: g.added, extras: x, nx: g.extras.length,
       genre: g.genre || (m.genres || [])[0] || '', genres: m.genres || [], tags: m.tags || [], feats: m.features || [], series: series.of(g, this.games).map(s => s.name), dev: (m.developers || [])[0] || '', release: m.release || g.release || null, score: m.score || null,
       incomplete: g.installers.some(u => u.incomplete && u.kind !== 'patch'),

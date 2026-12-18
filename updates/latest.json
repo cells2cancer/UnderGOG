@@ -1,0 +1,10 @@
+{
+  "version": "2.1.0",
+  "file": "undergog-2.1.0.asar",
+  "size": 2840575,
+  "sha256": "8294c1fe71c410ebad1b353ec0f8741f09c9a49f524075c5f7a60d00e700033c",
+  "needs": "2.1.0",
+  "notes": [
+    "First version with the Update button"
+  ]
+}

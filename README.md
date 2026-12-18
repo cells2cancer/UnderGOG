@@ -1,56 +1,78 @@
-<img src="assets/icon.png" width="96" alt="UnderGOG logo">
+<p align="center"><img src="assets/icon.png" width="104" alt=""></p>
+<h1 align="center">UnderGOG</h1>
+<p align="center"><b>Your own GOG games, in one place at home.</b><br>A library to browse, install and play from, a server to share it with the family, and a page to download from on any phone.</p>
 
-# UnderGOG
-
-A Steam-style library for your own GOG backup, with an optional home server. Self-contained: no accounts and no GOG Galaxy.
-
-- **UnderGOG** is the app. It shows, installs, verifies and plays your games, and opens their manuals, soundtracks and other extras. It reads a backup folder directly, or connects to a server.
-- **UnderGOG Server** runs on the computer that holds the backup and shares it with UnderGOG on your home network.
+<p align="center"><img src="docs/pictures/cover.webp" alt="The UnderGOG library on a computer and on a phone"></p>
 
 ## Download
 
-| | For | Download |
+| | For | |
 | --- | --- | --- |
-| **UnderGOG** | Everyone who wants to play | [UnderGOG-Setup.exe](https://github.com/cells2cancer/UnderGOG/releases/latest/download/UnderGOG-Setup.exe) |
-| **UnderGOG Server** | Only the computer that holds the game backup | [UnderGOG-Server-Setup.exe](https://github.com/cells2cancer/UnderGOG/releases/latest/download/UnderGOG-Server-Setup.exe) |
+| **UnderGOG** | Everyone who wants to play | [**Download the app**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Setup.exe) |
+| **UnderGOG Server** | The one computer that holds the games | [**Download the server**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Server-Setup.exe) |
 
-### Install the app
+Windows 10 or later. Windows may say it protected your PC, because the app has no paid certificate. Click **More info**, then **Run anyway**.
 
-1. Download **UnderGOG-Setup.exe** and open it.
-2. Windows may show a blue "Windows protected your PC" box, because the app isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
-3. When UnderGOG opens, choose where your games are: a **server** on your home network, or a **folder** with your own GOG backup.
-4. For a server, type the 6-digit code shown in the UnderGOG Server window.
+1. Open **UnderGOG-Setup.exe**.
+2. Choose **Connect to a server** and type the six numbers from the server window. Or choose **Use a folder** if the backup is on this computer.
+3. Pick a game, press **Install**, then **Play**.
 
-The server only answers computers on the same home network. It doesn't work over the internet.
+The full guide is built in: **Settings**, then **Open the guide**.
 
-### Your profile is yours
+## Every game has its own page
 
-Play time, ratings, reviews, notes and collections are saved only on your own computer, under your Windows login. Nobody else connected to the server sees them.
+Screenshots, the full description and patch notes, with manuals, soundtracks, videos and wallpapers one click away. Everything is saved, so it works without internet.
 
-## What it needs
+<p align="center"><img src="docs/pictures/game.webp" alt="A game's page, with its extras"></p>
 
-It expects a backup made with [gogrepoc](https://github.com/kalanyr/gogrepoc). Windows 10 or later.
+## One computer shares, everyone plays
 
-## Build
+UnderGOG Server sits on the computer with the backup. Others type a code once. It answers only on your home network, and nobody can change or delete anything.
+
+<p align="center"><img src="docs/pictures/server.webp" alt="The server window and the connect code"></p>
+
+## Any browser will do
+
+Open the server's address on a phone, tablet or another computer to look through the library and download installers and extras.
+
+<p align="center"><img src="docs/pictures/browser.webp" alt="The library in a browser, on a computer and on a phone"></p>
+
+## And more
+
+<table>
+<tr><td width="50%"><img src="docs/pictures/profile.webp" alt="Profile page"><br><b>Your own profile.</b> Play time, ratings and reviews stay on your computer. Nobody else on the server sees them.</td><td width="50%"><img src="docs/pictures/filter.webp" alt="Filters"><br><b>Find the right game.</b> Filter by type, players and what you haven't played yet.</td></tr>
+<tr><td><img src="docs/pictures/own-games.webp" alt="Adding your own games"><br><b>Two accounts, one library.</b> Add your own GOG backup next to the family's.</td><td><img src="docs/pictures/extras-all.webp" alt="All extras"><br><b>Every soundtrack and manual</b> in one list.</td></tr>
+</table>
+
+Also: verify and repair, automatic save backups, screenshots with a key you choose, collections, series, custom artwork, and an **Update** button when there's a new version.
+
+## Good to know
+
+- It reads a backup made with [gogrepoc](https://github.com/kalanyr/gogrepoc). You need your own GOG account and games. No games are included here.
+- It never uses GOG Galaxy, and there's no account to make.
+- The games in these pictures are invented.
+
+<details>
+<summary><b>For whoever works on the code</b></summary>
 
 ```
 npm install
-npm start           # run the app from source
-npm run dist        # build both Windows installers
+npm start           # run the app
+npm run dist        # build both setup files
 ```
-
-The installers end up in `dist/` and `dist-server/`.
-
-## What's where
 
 | Folder | What it holds |
 | --- | --- |
-| `main/` | The engine. `main.js` starts the app, `server-main.js` starts the server |
-| `renderer/` | The windows |
-| `assets/` | Icons |
-| `tools/innoextract/` | Reads GOG installers (innoextract 1.9 by Daniel Scharrer, license inside) |
-| `test/` | A made-up library and the tests. They need Linux, Wine and two small test installers |
+| `main/` | The engine. `boot.js` starts the newest version on the computer, then `main.js` or `server-main.js` |
+| `renderer/` | The windows. `web/` is the browser version, `guide/` the built-in guide |
+| `downloads/` | The finished setup files |
+| `updates/` | What the Update button reads |
+| `tools/` | `make-update.js`, the guide's source, the pictures, and innoextract 1.9 by Daniel Scharrer |
+| `test/` | Tests. They need Linux, Xvfb and Wine |
 
-Your settings, artwork and play time live in `%APPDATA%\UnderGOG`, not in this code.
+**Publishing an update:** raise `version` in `package.json`, run `node tools/make-update.js "What changed" "Another change"`, commit and push to `main`. Both programs look at `updates/latest.json` every few hours and show the Update button. If Electron or koffi changed, set `updateNeeds` in `package.json` to the new version and replace the files in `downloads/` as well.
 
-Not affiliated with GOG or Valve. Series lists come from Wikidata; artwork and descriptions come from GOG's public pages.
+Settings, artwork and play time live in `%APPDATA%\UnderGOG`.
+</details>
+
+Not affiliated with GOG or Valve. Series lists come from Wikidata. Artwork and descriptions come from GOG's public pages.

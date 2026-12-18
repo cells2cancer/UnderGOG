@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Tray, Menu, Notification, globalShortcut, desktopCapturer, screen, nativeImage, session, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Tray, Menu, Notification, globalShortcut, screen, nativeImage, session, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -28,7 +28,9 @@ function boot() {
   const U = require('./util');
   const { Library } = require('./library');
   const { Jobs } = require('./jobs');
-  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), win = require('./win'), net2 = require('./remote');
+  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
+  let upd = null;
+  const gameKeys = new keyTools.Keys(globalShortcut);
 
   let win1 = null, tray = null, lib, jobs, quitting = false;
   const data = app.getPath('userData');
@@ -173,16 +175,18 @@ function boot() {
   // ---- playing ----
   const shotRoot = () => lib.settings.shotDir || path.join(app.getPath('documents'), 'UnderGOG Screenshots');
   const shotDir = g => path.join(shotRoot(), U.safeName(g.title));
+  let shooting = false;
   async function capture() {
-    const g = [...lib.running.values()].pop(); if (!g) return;
-    try {
-      const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), z = d.scaleFactor;
-      const src = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * z), height: Math.round(d.size.height * z) } });
-      const s = src.find(x => x.display_id === String(d.id)) || src[0];
-      const dir = shotDir(lib.get(g.key)); await fsp.mkdir(dir, { recursive: true });
-      await fsp.writeFile(path.join(dir, new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + '.png'), s.thumbnail.toPNG());
-      shell.beep(); emit('captured', g.key);
-    } catch {}
+    const g = [...lib.running.values()].pop(); if (!g || shooting) return;
+    shooting = true;
+    try { const r = await shots.save(shotDir(lib.get(g.key)), g.title); if (r.error) toast(`Screenshot didn’t work. ${r.error}`, 'bad'); else emit('captured', g.key); return r; } finally { shooting = false; }
+  }
+  // Both keys are only watched while a game runs.
+  function watchKeys() {
+    if (!lib.running.size) { gameKeys.clear(); shots.close(); return; }
+    const k = lib.settings.keys, bad = gameKeys.set({ shot: [k.shot, () => capture().catch(() => {})], show: [k.show, () => { win1.setAlwaysOnTop(true); show(); win1.setAlwaysOnTop(false); }] });
+    shots.makeWindow().catch(() => {});
+    if (bad.length) toast(`${bad.map(n => k[n]).join(' and ')} can’t be used on this computer. Pick another key in Settings.`, 'bad');
   }
   async function playGame(key, pick) {
     const g = lib.get(key), inst = lib.installOf(g), s = lib.st(key);
@@ -196,13 +200,13 @@ function boot() {
     lib.running.set(key, run); s.last = Date.now(); lib.push();
     try {
       run.ctl = await launcher.play(inst, can[pick] || can[0], s.launchArgs, { onEnd: async secs => {
-        lib.running.delete(key); if (!lib.running.size) globalShortcut.unregisterAll();
+        lib.running.delete(key); watchKeys();
         await lib.touchSession(key, secs);
         await findSaves(g, inst).catch(() => {});
         if (lib.settings.autoSaveBackup && s.saveDirs && s.saveDirs.length) saves.backup(lib.settings.saveStore, g.title, s.saveDirs.map(d => d.dir)).catch(() => {});
       } });
     } catch (e) { lib.running.delete(key); lib.push(); throw e; }
-    try { if (lib.settings.shotKey) globalShortcut.register(lib.settings.shotKey, capture); } catch {}
+    watchKeys();
     return { ok: true };
   }
   async function findSaves(g, inst) {
@@ -226,16 +230,16 @@ function boot() {
   let missed = 0;
   async function poll() {
     const r = lib.remote; if (!r || lib.scanning) return;
-    try { const i = await r.json('/ug/info', {}, 8000); missed = 0; if (lib.offline.length || (i.rev && i.rev !== lib.rev)) await lib.scan({ quiet: true }); } catch (e) {
+    try { const i = await r.json('/ug/info', {}, 8000); missed = 0; if (lib.offline.includes('server') || (i.rev && i.rev !== lib.rev)) await lib.scan({ quiet: true }); } catch (e) {
       if (lib.remote !== r) return;
-      if (!lib.offline.length && (e.status === 401 || ++missed >= 2)) { lib.offline = ['server']; if (e.status === 401) lib.warnings = [e.message]; lib.push(); }
+      if (!lib.offline.includes('server') && (e.status === 401 || ++missed >= 2)) { lib.offline = ['server', ...lib.offline]; if (e.status === 401) lib.warnings = [e.message]; lib.push(); }
       if (missed % 4 === 2) { const s = (await net2.discover(hints()).catch(() => [])).find(x => x.id === r.id); if (s && s.url !== r.url && lib.remote === r) { const c = { ...lib.settings.server, url: s.url }; await lib.setSettings({ server: c }); lib.connect(c); } }
     }
   }
   const argKey = argv => { const a = argv.find(x => x.startsWith('--play=')); return a ? a.slice(7).replace(/^"|"$/g, '') : null; };
 
   const extraOf = (key, name) => { const g = lib.get(key), e = g.extras.find(x => x.name === name); if (!e) throw new Error('That file is not in the backup any more.'); return [g, e]; };
-  const offlineMsg = async (_g, fn) => { try { return await fn(); } catch (e) { if (['ENOENT', 'UNKNOWN', 'ENETUNREACH', 'EHOSTUNREACH', 'ETIMEDOUT', 'EIO', 'ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EPIPE'].includes(e.code)) throw new Error(lib.remote ? 'Can’t reach the server right now. Check that UnderGOG Server is running.' : 'Can’t reach the backup right now. Check that the other computer is on.'); throw e; } };
+  const offlineMsg = async (g, fn) => { try { return await fn(); } catch (e) { if (['ENOENT', 'UNKNOWN', 'ENETUNREACH', 'EHOSTUNREACH', 'ETIMEDOUT', 'EIO', 'ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EPIPE'].includes(e.code)) throw new Error(g && g.remote ? 'Can’t reach the server right now. Check that UnderGOG Server is running.' : 'Can’t reach the backup right now. Check that the other computer is on.'); throw e; } };
   // Extras come out of the zip on this computer's drive, or one file at a time from the server.
   const seenLists = new Map();
   async function xList(key, name) {
@@ -259,13 +263,13 @@ function boot() {
   const progress = (key, name) => { let t = 0; return (a, b) => { if (Date.now() - t > 200 || a === b) { t = Date.now(); emit('unpack', { key, name, p: b ? a / b : 1 }); } }; };
 
   const api = {
-    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), version: app.getVersion() }),
+    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), version: app.getVersion(), update: upd ? upd.view() : null }),
     detail: key => lib.detail(key),
     profile: async () => {
-      const shots = [];
-      await U.pool(lib.games.filter(g => lib.timeOf(g) || lib.lastOf(g)), 8, async g => { const d = shotDir(g); for (const f of await fsp.readdir(d).catch(() => [])) if (/\.png$/i.test(f)) shots.push({ key: g.key, name: f, url: serve(path.join(d, f)) }); });
-      shots.sort((a, b) => b.name.localeCompare(a.name));
-      return { ...lib.profile(), shots: shots.slice(0, 24), shotCount: shots.length };
+      const pics = [];
+      await U.pool(lib.games.filter(g => lib.timeOf(g) || lib.lastOf(g)), 8, async g => { const d = shotDir(g); for (const f of await fsp.readdir(d).catch(() => [])) if (/\.png$/i.test(f)) pics.push({ key: g.key, name: f, url: serve(path.join(d, f)) }); });
+      pics.sort((a, b) => b.name.localeCompare(a.name));
+      return { ...lib.profile(), shots: pics.slice(0, 24), shotCount: pics.length };
     },
     rescan: () => { lib.scan(); },
     // ---- server ----
@@ -275,16 +279,35 @@ function boot() {
       await lib.setSettings({ server: r, mode: 'server' }); lib.connect(r);
       await (lib.scanning || 0); lib.scan(); return r.name;
     },
-    forgetServer: async () => { lib.disconnect(); await lib.setSettings({ server: null, mode: lib.settings.roots.length ? 'folder' : null }); await (lib.scanning || 0); lib.scan(); },
-    refreshArt: async key => { if (lib.remote) return lib.mirror(); if (key) { const g = lib.get(key); await meta.fetchMeta(g, { force: true, altId: lib.idsOf(g)[0] }); lib.push(); lib.keepOffline(); } else lib.keepOffline(true); },
+    forgetServer: async () => { lib.disconnect(); const roots = [...new Set([...lib.settings.roots, ...lib.settings.mine])]; await lib.setSettings({ server: null, roots, mine: [], mode: roots.length ? 'folder' : null }); await (lib.scanning || 0); lib.scan(); },
+    refreshArt: async key => { if (lib.remote && !(key && lib.get(key).own)) return lib.mirror(); if (key) { const g = lib.get(key); await meta.fetchMeta(g, { force: true, altId: lib.idsOf(g)[0] }); lib.push(); lib.keepOffline(); } else lib.keepOffline(true); },
     keepOffline: () => { lib.keepOffline(); },
     set: async patch => {
-      const allow = ['mode', 'roots', 'libraries', 'lang', 'closeToTray', 'startWithWindows', 'autoSaveBackup', 'saveStore', 'shotDir', 'shotKey', 'coverSize', 'sort', 'sortRev', 'notify', 'hideMissing', 'volume'];
+      const allow = ['mode', 'roots', 'mine', 'libraries', 'lang', 'closeToTray', 'startWithWindows', 'autoSaveBackup', 'saveStore', 'shotDir', 'coverSize', 'sort', 'sortRev', 'notify', 'hideMissing', 'volume'];
       const p = Object.fromEntries(Object.entries(patch).filter(([k]) => allow.includes(k)));
       await lib.setSettings(p);
       if ('startWithWindows' in p && U.isWin) app.setLoginItemSettings({ openAtLogin: p.startWithWindows, args: ['--hidden'] });
-      if ('roots' in p || 'mode' in p) { if (lib.settings.mode === 'server' && lib.settings.server) lib.connect(lib.settings.server); else lib.disconnect(); await (lib.scanning || 0); lib.scan(); }
+      if ('roots' in p || 'mode' in p || 'mine' in p) { if (lib.settings.mode === 'server' && lib.settings.server) lib.connect(lib.settings.server); else lib.disconnect(); await (lib.scanning || 0); lib.scan(); }
     },
+    setKey: async (name, combo) => {
+      const names = { shot: 'Take a screenshot', show: 'Show UnderGOG', search: 'Search your games', back: 'Go back' }; if (!names[name]) return;
+      if (combo) {
+        const why = keyTools.problem(combo, name === 'shot' || name === 'show'); if (why) throw new Error(why);
+        const same = Object.keys(names).find(n => n !== name && lib.settings.keys[n] === combo); if (same) throw new Error(`That’s already the key for “${names[same]}”.`);
+      }
+      await lib.setSettings({ keys: { ...lib.settings.keys, [name]: combo || '' } }); if (lib.running.size) watchKeys();
+    },
+    openShots: async () => { await fsp.mkdir(shotRoot(), { recursive: true }); const e = await shell.openPath(shotRoot()); if (e) throw new Error(e); },
+    guide: async () => { const f = path.join(data, 'UnderGOG guide.html'); await fsp.writeFile(f, await fsp.readFile(path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'))); const e = await shell.openPath(f); if (e) throw new Error(e); },
+    updateCheck: () => upd.check(),
+    updateGet: () => upd.fetch(),
+    updatePage: () => shell.openExternal(require('./updates').PAGE),
+    updateApply: async () => {
+      if (lib.running.size) throw new Error('Close your game first, then restart UnderGOG.');
+      if (jobs.list.some(j => j.state === 'active')) throw new Error('Something is still downloading or installing. Restart when it’s done.');
+      quitting = true; app.relaunch(); app.quit();
+    },
+    holdKeys: async on => { gameKeys.paused = !!on; },
     game: async (key, patch) => {
       const s = lib.st(key), allow = ['fav', 'hidden', 'cols', 'notes', 'launchArgs', 'title', 'defaultTask', 'skipAsk', 'saveDirs', 'rating', 'review'];
       if ('rating' in patch) patch.rating = Math.min(5, Math.max(0, Math.round(+patch.rating || 0))) || null;
@@ -424,8 +447,10 @@ function boot() {
     win1.webContents.once('did-finish-load', () => lib.scan());
     // New games from a backup run show up by themselves, and anything not saved for offline yet gets another try.
     if (lib.settings.mode === 'folder' && !lib.settings.toldServer) setTimeout(async () => { const l = await net2.discover(hints()).catch(() => []); if (l.length) { await lib.setSettings({ toldServer: true }); toast(`UnderGOG Server is running on ${l[0].name}. You can connect to it in Settings.`); } }, 20000);
+    upd = new Updates({ data, version: app.getVersion(), base: (global.__undergog || {}).base || app.getVersion(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: app.isPackaged ? null : process.env.UC_UPDATES, onChange: d => emit('update', d) });
+    const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
     setInterval(() => poll().catch(() => {}), Number(process.env.UC_POLL) || 30000);
-    setInterval(() => { if (lib.settings.mode === 'folder' && Date.now() - (lib.lastScan || 0) > 15 * 60000) lib.scan({ quiet: true }); }, 60000);
-    if (process.env.UC_TEST) global.__uc = { lib, jobs, api, meta };
+    setInterval(() => { if ((lib.settings.mode === 'folder' || lib.settings.mine.length) && Date.now() - (lib.lastScan || 0) > 15 * 60000) lib.scan({ quiet: true }); }, 60000);
+    if (process.env.UC_TEST) global.__uc = { lib, jobs, api, meta, gameKeys, capture };
   });
 }

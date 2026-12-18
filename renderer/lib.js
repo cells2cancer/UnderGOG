@@ -3,7 +3,7 @@ import DOMPurify from './vendor/purify.js';
 export { html, render, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect };
 
 // ---- tiny shared store ----
-const S = { games: [], jobs: [], settings: {}, collections: [], offline: [], warnings: [], toasts: [], page: { name: 'library' }, history: [], modal: null, menu: null, scan: null, player: null, filter: { q: '', show: 'all', type: '', kind: [], play: [], feat: [], done: '' }, panel: false, unpack: {}, ready: false };
+const S = { games: [], jobs: [], settings: {}, collections: [], offline: [], warnings: [], toasts: [], page: { name: 'library' }, history: [], modal: null, menu: null, scan: null, player: null, filter: { q: '', show: 'all', type: '', kind: [], play: [], feat: [], src: [], done: '' }, panel: false, unpack: {}, ready: false };
 const subs = new Set();
 export const store = S;
 export function set(patch) { Object.assign(S, typeof patch === 'function' ? patch(S) : patch); subs.forEach(f => f()); }
@@ -111,12 +111,38 @@ const KINDS = [['Action', /^(action|hack and slash|beat 'em up|fighting)/i], ['A
 const PLAY = [['Single player', /single/i], ['Co-op', /co.?op/i], ['Multiplayer', /multi|pvp|online/i]];
 const FEAT = [['Controller support', /controller|gamepad/i], ['VR', /^vr/i]];
 const match = (list, words) => list.filter(([, re]) => words.some(w => re.test(w))).map(x => x[0]);
-export const sortOf = g => ({ kinds: match(KINDS, [g.genre, ...g.genres, ...g.tags].filter(Boolean)), plays: match(PLAY, [...g.feats, ...g.tags]), gfeats: match(FEAT, g.feats) });
-export const FILTERS = { kind: ['Type of game', KINDS.map(x => x[0]), 'kinds'], play: ['Players', PLAY.map(x => x[0]), 'plays'], feat: ['Features', FEAT.map(x => x[0]), 'gfeats'] };
+export const sortOf = g => ({ kinds: match(KINDS, [g.genre, ...g.genres, ...g.tags].filter(Boolean)), plays: match(PLAY, [...g.feats, ...g.tags]), gfeats: match(FEAT, g.feats), srcs: [g.own ? 'My own GOG account' : 'The server'] });
+export const FILTERS = { kind: ['Type of game', KINDS.map(x => x[0]), 'kinds'], play: ['Players', PLAY.map(x => x[0]), 'plays'], feat: ['Features', FEAT.map(x => x[0]), 'gfeats'], src: ['Comes from', ['The server', 'My own GOG account'], 'srcs'] };
 
 // Five stars. Picking the same star again clears it.
 export function Stars({ n, set: pick, size: z = 18 }) {
   const [over, setOver] = useState(0), v = over || n;
   if (!pick) return n ? html`<span class="stars" role="img" aria-label=${`${n} out of 5 stars`}>${[1, 2, 3, 4, 5].map(i => html`<span class=${i <= n ? 'on' : ''}><${Icon} n="star" s=${z} fill=${i <= n} /></span>`)}</span>` : null;
   return html`<span class="stars pick" role="group" aria-label="Your rating" onMouseLeave=${() => setOver(0)}>${[1, 2, 3, 4, 5].map(i => html`<button class=${i <= v ? 'on' : ''} aria-label=${plural(i, 'star')} aria-pressed=${i === n} onMouseEnter=${() => setOver(i)} onClick=${() => { setOver(0); pick(i === n ? 0 : i); }}><${Icon} n="star" s=${z} fill=${i <= v} /></button>`)}</span>`;
+}
+
+// ---------- keys ----------
+const CODES = { PrintScreen: 'PrintScreen', Insert: 'Insert', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause', ScrollLock: 'ScrollLock', Space: 'Space', Tab: 'Tab', Enter: 'Enter', Backspace: 'Backspace', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down',
+  NumpadMultiply: 'NumMult', NumpadAdd: 'NumAdd', NumpadSubtract: 'NumSub', NumpadDecimal: 'NumDec', NumpadDivide: 'NumDiv', Semicolon: ';', Equal: '=', Comma: ',', Minus: '-', Period: '.', Slash: '/', Backquote: '`', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Quote: "'" };
+// The pressed keys written the way they are saved, such as Ctrl+Shift+S. Null while only Ctrl, Alt or Shift is down.
+export function combo(e) {
+  const c = e.code || e.key || '', l = e.key && e.key.length === 1 && /[a-z0-9]/i.test(e.key) ? e.key.toUpperCase() : null;
+  const main = /^Numpad\d$/.test(c) ? 'Num' + c.slice(6) : /^F\d{1,2}$/.test(c) ? c : CODES[c] || CODES[e.key] || (/^Key[A-Z]$/.test(c) ? (l && /[A-Z]/.test(l) ? l : c.slice(3)) : /^Digit\d$/.test(c) ? c.slice(5) : l);
+  return main ? [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', main].filter(Boolean).join('+') : null;
+}
+export const keyName = k => (k || '').split('+').map(p => ({ PrintScreen: 'Print Screen', PageUp: 'Page Up', PageDown: 'Page Down', ScrollLock: 'Scroll Lock', Left: 'Left arrow', Right: 'Right arrow', Up: 'Up arrow', Down: 'Down arrow', NumMult: 'Numpad *', NumAdd: 'Numpad +', NumSub: 'Numpad -', NumDec: 'Numpad .', NumDiv: 'Numpad /' }[p] || p.replace(/^Num(\d)$/, 'Numpad $1'))).join(' + ');
+
+// ---------- updates ----------
+const tryIt = async n => { try { return await window.uc.call(n); } catch (e) { toast(e.message, 'bad'); } };
+export function UpdatePill({ u }) {
+  if (!u || u.at === 'none') return null;
+  if (u.at === 'loading') return html`<span class="upd" role="status"><span class="spin"></span>Updating… ${Math.round((u.p || 0) * 100)}%</span>`;
+  if (u.at === 'ready') return html`<button class="upd hot" onClick=${() => tryIt('updateApply')}>Restart to finish</button>`;
+  const body = html`<p>Version ${u.version} is ready.${u.size && u.at === 'found' ? ` It’s a ${size(u.size)} download.` : ''}</p>${u.notes.length > 0 && html`<h4>What’s new</h4><ul class="new">${u.notes.map(n => html`<li>${n}</li>`)}</ul>`}<p class="dim">${u.at === 'setup' ? 'This one needs the new setup file. Download it, then run it over this version.' : 'Your games, play time and settings stay as they are.'}</p>`;
+  return html`<button class="upd hot" onClick=${() => confirm(`Update to ${u.version}`, body, u.at === 'setup' ? 'Open the download page' : 'Update now', () => tryIt(u.at === 'setup' ? 'updatePage' : 'updateGet'))}>Update</button>`;
+}
+export function UpdateRow({ u, version }) {
+  const [busy, setBusy] = useState(false), [said, setSaid] = useState('');
+  const look = async () => { setBusy(true); setSaid(''); try { const r = await window.uc.call('updateCheck'); setSaid(r.at === 'none' ? 'You have the newest version.' : ''); } catch (e) { setSaid(/net::|fetch/i.test(e.message) ? 'There’s no internet right now.' : e.message); } setBusy(false); };
+  return html`<div class="row upd-row"><span>Version ${version}</span>${u && u.at !== 'none' ? html`<${UpdatePill} u=${u} />` : html`<button class="btn" disabled=${busy} onClick=${look}>${busy ? 'Looking…' : 'Check for updates'}</button>`}${said && html`<span class="dim" role="status">${said}</span>`}<button class="btn" onClick=${() => tryIt('guide')}>Open the guide</button></div>`;
 }

@@ -13,7 +13,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); else boot();
 function boot() {
   app.setAppUserModelId('app.undergog.server');
   const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras');
-  const { Library } = require('./library'), { Jobs } = require('./jobs'), { Server, makeCode } = require('./server'), lan = require('./net');
+  const { Library } = require('./library'), { Jobs } = require('./jobs'), { Server, makeCode } = require('./server'), lan = require('./net'), { Updates, PAGE } = require('./updates'); let upd = null;
   const data = app.getPath('userData'), icon = path.join(__dirname, '..', 'assets', U.isWin ? 'server.ico' : 'server.png');
   let w = null, tray = null, lib, jobs, srv, cfg, quitting = false, scan = null, block = null, problem = null;
   const cfgFile = path.join(data, 'server.json'), save = () => U.writeJson(cfgFile, cfg);
@@ -35,9 +35,9 @@ function boot() {
   const view = () => {
     const v = lib.view(), real = v.games.filter(g => g.backedUp), root = lib.settings.roots[0] || null;
     return {
-      name: cfg.name, code: cfg.code, address: srv && srv.port ? `${lan.myAddress()}${srv.port === lan.PORT ? '' : ':' + srv.port}` : null, host: os.hostname(), problem, root, offline: lib.offline.length > 0, warnings: lib.warnings,
+      name: cfg.name, code: cfg.code, address: srv && srv.port ? `${lan.myAddress()}${srv.port === lan.PORT ? '' : ':' + srv.port}` : null, web: srv && srv.port ? lan.addresses().map(ip => `http://${ip}:${srv.port}`) : [], host: os.hostname(), problem, root, offline: lib.offline.length > 0, warnings: lib.warnings,
       games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, jobs: jobs.view(), bat: lib.bat || null,
-      devices: cfg.devices.map(({ id, name, at, seen }) => ({ id, name, at, seen })), active: srv ? srv.downloads() : [], startWithWindows: cfg.startWithWindows, version: app.getVersion(),
+      devices: cfg.devices.map(({ id, name, at, seen }) => ({ id, name, at, seen })), active: srv ? srv.downloads() : [], startWithWindows: cfg.startWithWindows, version: app.getVersion(), update: upd ? upd.view() : null,
     };
   };
   let t; const push = () => { if (!t) t = setTimeout(() => { t = null; if (lib && jobs) emit('server', view()); }, 250); };
@@ -82,6 +82,10 @@ function boot() {
     rename: async n => { n = String(n).trim().slice(0, 40); if (n) { cfg.name = n; await save(); push(); } },
     autostart: async on => { cfg.startWithWindows = !!on; await save(); if (U.isWin && app.isPackaged) app.setLoginItemSettings({ openAtLogin: cfg.startWithWindows, args: ['--hidden'] }); push(); },
     savePictures: () => { lib.keepOffline(); },
+    guide: async () => { const f = path.join(data, 'UnderGOG guide.html'); await fsp.writeFile(f, await fsp.readFile(path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'))); const e = await shell.openPath(f); if (e) throw new Error(e); },
+    updateCheck: () => upd.check(), updateGet: () => upd.fetch(), updatePage: () => shell.openExternal(PAGE),
+    updateApply: async () => { if (srv && srv.active.size) throw new Error('Someone is downloading a game right now. Restart when it’s done.'); quitting = true; if (srv) srv.stop(); app.relaunch(); app.quit(); },
+    openWeb: async () => { if (srv && srv.port) await shell.openExternal(`http://${lan.addresses()[0] || '127.0.0.1'}:${srv.port}/`); },
     copy: s => clipboard.writeText(String(s)),
     // Only computers on the same home network are let through, and only to this program.
     firewall: async () => {
@@ -108,6 +112,8 @@ function boot() {
     if (first && U.isWin && app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
     makeWindow();
     try { tray = new Tray(U.isWin ? icon : nativeImage.createFromPath(icon).resize({ width: 16 })); tray.setToolTip('UnderGOG Server'); tray.on('click', show); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open', click: show }, { label: 'Look for new games', click: () => lib.scan() }, { type: 'separator' }, { label: 'Stop the server', click: quit }])); } catch {}
+    upd = new Updates({ data, version: app.getVersion(), base: (global.__undergog || {}).base || app.getVersion(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: app.isPackaged ? null : process.env.UC_UPDATES, onChange: push });
+    const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
     await findBat(); watch(); if (lib.settings.roots.length) lib.scan();
     setInterval(() => { if (srv.active.size) push(); }, 1000);
     setInterval(() => { if (lib.settings.roots.length && Date.now() - (lib.lastScan || 0) > 10 * 60000) lib.scan({ quiet: true }); }, 60000);

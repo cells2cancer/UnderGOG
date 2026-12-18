@@ -5,7 +5,7 @@
   "electronLanguages": [
     "en-US"
   ],
-  "compression": "normal",
+  "compression": "maximum",
   "directories": {
     "output": "dist-server",
     "buildResources": "assets"
@@ -14,7 +14,9 @@
     "main/**",
     "renderer/**",
     "assets/server.*",
-    "package.json"
+    "package.json",
+    "!node_modules/koffi/**",
+    "!node_modules/@koromix/**"
   ],
   "extraResources": [
     {
@@ -41,11 +43,12 @@
     "shortcutName": "UnderGOG Server",
     "artifactName": "UnderGOG-Server-Setup.exe",
     "deleteAppDataOnUninstall": false,
-    "runAfterFinish": true
+    "runAfterFinish": true,
+    "differentialPackage": false
   },
   "extraMetadata": {
     "name": "undergog-server",
     "productName": "UnderGOG Server",
-    "main": "main/server-main.js"
+    "main": "main/boot.js"
   }
 }

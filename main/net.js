@@ -13,8 +13,9 @@ function atHome(addr) {
   if (p.length !== 4 || p.some(n => !(n >= 0 && n <= 255))) return false;
   return p[0] === 127 || p[0] === 10 || (p[0] === 192 && p[1] === 168) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 169 && p[1] === 254);
 }
-const VIRTUAL = /virtualbox|vmware|hyper-v|vethernet|wsl|docker|loopback|tap-|tunnel|vpn/i;
+const VIRTUAL = /virtualbox|vmware|hyper-v|vethernet|wsl|docker|loopback|tap-|tunnel|vpn|proton|wireguard|nordlynx|mullvad|tailscale|zerotier|hamachi|radmin/i;
 function nets() {
+  if (process.env.UC_TEST && process.env.UC_ADDR) return [{ ip: process.env.UC_ADDR, cast: '127.0.0.1', virtual: false }]; // for taking pictures
   const l = [];
   for (const [name, a] of Object.entries(os.networkInterfaces())) for (const i of a || []) if (i.family === 'IPv4' && !i.internal && atHome(i.address)) {
     const ip = i.address.split('.').map(Number), m = i.netmask.split('.').map(Number);
@@ -44,4 +45,6 @@ function find(ms = 1800) {
     });
   });
 }
-module.exports = { PORT, atHome, bare, myAddress, nets, answer, find };
+// This computer's addresses as the rest of the house sees them, the likeliest first. Empty when it isn't on a network.
+const addresses = () => nets().filter((n, i, l) => !n.virtual || l.every(x => x.virtual)).map(n => n.ip).filter(ip => !ip.startsWith('169.254.'));
+module.exports = { addresses, PORT, atHome, bare, myAddress, nets, answer, find };

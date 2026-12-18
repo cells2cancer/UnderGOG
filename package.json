@@ -1,16 +1,18 @@
 {
   "name": "undergog",
   "productName": "UnderGOG",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A Steam-style library for your own GOG backup",
   "author": "UnderGOG",
-  "main": "main/main.js",
+  "main": "main/boot.js",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win && electron-builder --win --config server-build.json"
   },
   "dependencies": {
-    "yauzl": "^3.4.0"
+    "koffi": "3.5.1",
+    "yauzl": "^3.4.0",
+    "@koromix/koffi-win32-x64": "3.5.1"
   },
   "devDependencies": {
     "electron": "^45.8.1",
@@ -24,7 +26,7 @@
     "electronLanguages": [
       "en-US"
     ],
-    "compression": "normal",
+    "compression": "maximum",
     "directories": {
       "output": "dist",
       "buildResources": "assets"
@@ -33,7 +35,10 @@
       "main/**",
       "renderer/**",
       "assets/icon.*",
-      "package.json"
+      "package.json",
+      "!node_modules/koffi/{src/koffi/src,vendor,doc,lib,cnoke.cjs}/**",
+      "!node_modules/koffi/{src/koffi/src,vendor,doc,lib}",
+      "!node_modules/@koromix/koffi-linux-x64/**"
     ],
     "extraResources": [
       {
@@ -61,7 +66,11 @@
       "artifactName": "UnderGOG-Setup.exe",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true,
-      "include": "assets/installer.nsh"
-    }
+      "include": "assets/installer.nsh",
+      "differentialPackage": false
+    },
+    "asarUnpack": [
+      "**/*.node"
+    ]
   }
 }

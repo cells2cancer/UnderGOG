@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const inno = require('./inno'), meta = require('./meta'), extras = require('./extras'), series = require('./series');
 const { atHome, bare, answer, PORT } = require('./net');
 const { inside } = require('./util');
+const web = require('./web');
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -39,16 +40,20 @@ class Server {
 
   json(r, code, o) { const b = Buffer.from(JSON.stringify(o)); r.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' }); r.end(b); }
   async body(q) { let n = 0; const l = []; for await (const b of q) { n += b.length; if (n > 4096) throw new Error('too big'); l.push(b); } return JSON.parse(Buffer.concat(l).toString() || '{}'); }
-  device(q) { const t = /^Bearer ([\w-]{20,100})$/.exec(q.headers.authorization || ''); if (!t) return null; const h = sha(t[1]); return this.cfg.devices.find(d => d.hash === h) || null; }
+  device(q) { const b = /^Bearer ([\w-]{20,100})$/.exec(q.headers.authorization || ''), t = b ? b[1] : web.token(q); if (!t) return null; const h = sha(t); return this.cfg.devices.find(d => d.hash === h) || null; }
 
-  async pair(q, r) {
+  seen(d) { if (Date.now() - d.seen > 30000) { d.seen = Date.now(); this.save(); this.onChange(); } }
+
+  // browser: { name, pc, cookie } when the code was typed into the web version.
+  async pair(q, r, browser) {
     const now = Date.now(); this.tries = this.tries.filter(t => now - t < 10 * 60000);
     if (this.tries.length >= 10) return this.json(r, 429, { error: 'Too many wrong codes. Wait ten minutes and try again.' });
     const b = await this.body(q), given = Buffer.from(String(b.code || '').replace(/\D/g, '').padEnd(6).slice(0, 6)), want = Buffer.from(this.cfg.code);
     if (!crypto.timingSafeEqual(given, want)) { this.tries.push(now); return this.json(r, 403, { error: 'That code doesn’t match. It’s shown in the UnderGOG Server window.' }); }
-    const token = crypto.randomBytes(32).toString('base64url'), name = String(b.name || 'Computer').replace(/[^\w .'-]/g, '').slice(0, 40) || 'Computer', pc = String(b.pc || '').slice(0, 64);
+    const token = crypto.randomBytes(32).toString('base64url'), name = String((browser && browser.name) || b.name || 'Computer').replace(/[^\w .'-]/g, '').slice(0, 40) || 'Computer', pc = String((browser && browser.pc) || b.pc || '').slice(0, 64);
     this.cfg.devices = [...this.cfg.devices.filter(d => !(pc && d.pc === pc)), { id: crypto.randomUUID(), pc, name, hash: sha(token), at: now, seen: now }];
     await this.save(); this.onChange();
+    if (browser) { r.setHeader('Set-Cookie', browser.cookie(token)); return this.json(r, 200, { ok: true }); }
     return this.json(r, 200, { token, ...this.hello() });
   }
 
@@ -56,13 +61,13 @@ class Server {
     const ip = bare(q.socket.remoteAddress);
     if (!atHome(ip)) return q.socket.destroy();
     const u = new URL(q.url, 'http://x'), p = u.pathname, a = k => u.searchParams.get(k) || '';
+    if (await web.handle(this, q, r, u, ip)) return;
     if (p === '/ug/pair' && q.method === 'POST') return this.pair(q, r);
     if (q.method !== 'GET') return this.json(r, 405, { error: 'Not allowed' });
     if (p === '/ug/hello') return this.json(r, 200, this.hello());
-    if (p === '/') { r.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return r.end('UnderGOG Server is running. Connect with the UnderGOG app.'); }
     const d = this.device(q);
     if (!d) return this.json(r, 401, { error: 'This computer is no longer connected. Connect again with the code.' });
-    if (Date.now() - d.seen > 30000) { d.seen = Date.now(); this.save(); this.onChange(); }
+    this.seen(d);
     if (p === '/ug/info') return this.json(r, 200, { ...this.hello(), rev: this._rev, reading: !!this.lib.scanning });
     if (p === '/ug/library') return this.json(r, 200, { rev: this._rev, games: this.games() });
     if (p === '/ug/series') return this.json(r, 200, series.raw() || {});
@@ -104,11 +109,11 @@ class Server {
     return this.json(r, 404, { error: 'Not found' });
   }
 
-  async send(q, r, file, note) {
+  async send(q, r, file, note, more = {}) {
     let st; try { st = await fsp.stat(file); } catch { return this.json(r, 404, { error: 'That file isn’t on the server any more.' }); }
     const m = /^bytes=(\d+)-$/.exec(q.headers.range || ''), a = m ? Number(m[1]) : 0;
     if (a > st.size) { r.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return r.end(); }
-    r.writeHead(m ? 206 : 200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size - a, 'Accept-Ranges': 'bytes', 'X-Size': st.size, ...(m ? { 'Content-Range': `bytes ${a}-${st.size - 1}/${st.size}` } : {}) });
+    r.writeHead(m ? 206 : 200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size - a, 'Accept-Ranges': 'bytes', 'X-Size': st.size, ...more, ...(m ? { 'Content-Range': `bytes ${a}-${st.size - 1}/${st.size}` } : {}) });
     if (a === st.size) return r.end();
     return this.track(r, fs.createReadStream(file, { start: a, highWaterMark: 1 << 20 }), note, st.size, a);
   }

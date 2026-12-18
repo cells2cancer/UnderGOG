@@ -56,25 +56,27 @@ export function MainButton({ g }) {
 }
 
 // ---------- extras ----------
+const VERB = { audio: 'Play', docs: 'Read', video: 'Watch', art: 'View', other: 'Open' };
+// Opens an extra the way it's meant to be used. Returns false when there's a choice of files to make.
+async function openExtra(ctx, f) {
+  const { x } = ctx, songs = f.filter(a => a.kind === 'audio'), pdfs = f.filter(a => a.kind === 'pdf'), pics = f.filter(a => a.kind === 'image');
+  if (songs.length && x.type === 'audio') { playAlbum(ctx, songs, 0); return true; }
+  if (f.length === 1) { openFile(ctx, f, f[0]); return true; }
+  if (x.type === 'docs' && pdfs.length === 1) { openFile(ctx, f, pdfs[0]); return true; }
+  if (pics.length && pics.length >= f.length / 2) { openFile(ctx, f, pics[0]); return true; }
+  return false;
+}
 export function ExtraRow({ gkey, game, x, art, showGame }) {
   const s = useStore(), [open, setOpen] = useState(false), [files, setFiles] = useState(null), [busy, setBusy] = useState(false);
   const up = s.unpack[gkey + '|' + x.name];
   const load = async () => { if (files) return files; setBusy(true); const f = await call('extraList', gkey, x.name); setBusy(false); if (f) setFiles(f); return f; };
   const toggle = async () => { if (!open) await load(); setOpen(!open); };
   const ctx = { gkey, game, x, art };
-  const main = async () => {
-    const f = await load(); if (!f) return;
-    const songs = f.filter(a => a.kind === 'audio');
-    if (songs.length && x.type === 'audio') return playAlbum(ctx, songs, 0);
-    if (f.length === 1) return openFile(ctx, f, f[0]);
-    const pdfs = f.filter(a => a.kind === 'pdf'); if (x.type === 'docs' && pdfs.length === 1) return openFile(ctx, f, pdfs[0]);
-    const pics = f.filter(a => a.kind === 'image'); if (pics.length && pics.length >= f.length / 2) return openFile(ctx, f, pics[0]);
-    setOpen(true);
-  };
-  const verb = { audio: 'Play', docs: 'Read', video: 'Watch', art: 'View', other: 'Open' }[x.type];
+  const main = async () => { const f = await load(); if (f && !(await openExtra(ctx, f))) setOpen(true); };
+  const verb = VERB[x.type];
   const menu = e => { e.preventDefault(); e.stopPropagation(); set({ menu: { x: e.clientX, y: e.clientY, items: [{ t: verb, ic: TYPE_ICON[x.type], do: main }, { t: open ? 'Hide files inside' : 'Show files inside', ic: 'chev', do: toggle }, { t: 'Save a copy to…', ic: 'save', do: () => call('extraSave', gkey, x.name) }, !(gameOf(gkey) || {}).remote && { t: 'Open backup folder', ic: 'folder', do: () => call('browse', gkey, 'backup') }, showGame && { t: 'Go to game', ic: 'grid', do: () => openGame(gkey) }] } }); };
-  return html`<div class="xrow ${open ? 'open' : ''}" onContextMenu=${menu}>
-    <div class="xhead"><button class="xmain" onClick=${main}><span class="xic ${x.type}"><${Icon} n=${TYPE_ICON[x.type]} s=${15} /></span><span class="xname">${x.title}${showGame && html`<small>${game}</small>`}</span></button>
+  return html`<div class="xrow ${x.type} ${open ? 'open' : ''}" onContextMenu=${menu}>
+    <div class="xhead"><button class="xmain" onClick=${main}><span class="xic ${x.type}"><${Icon} n=${TYPE_ICON[x.type]} s=${18} /></span><span class="xname">${x.title}${showGame && html`<small>${game}</small>`}</span></button>
       ${up != null && up < 1 ? html`<span class="xup"><i style="width:${Math.round(up * 100)}%"></i></span>` : html`<span class="xsize">${busy ? 'Opening…' : size(x.size)}</span>`}
       ${x.short && html`<span class="warn-t" title="This file is smaller than it should be. Download it again with your backup tool.">Incomplete</span>`}
       <button class="icon-btn" aria-label=${open ? 'Hide files' : 'Show files'} onClick=${toggle}><span class="turn ${open ? 'up' : ''}"><${Icon} n="chev" s=${14} /></span></button></div>
@@ -240,7 +242,7 @@ export function GamePage({ k }) {
       <div class="band">
       ${dlc.length > 0 && html`<section><h3>DLC</h3><ul class="dlc">${dlc.map(u => html`<li class=${u.installed ? 'on' : ''}><${Icon} n=${u.installed ? 'check' : 'box'} s=${14} /><span>${u.desc}</span><small>${u.installed ? 'Installed' : size(u.size)}</small></li>`)}</ul>${g.installed && g.backedUp && dlc.some(u => !u.installed) && html`<button class="btn" disabled=${g.offline} onClick=${() => set({ modal: { type: 'install', key: k, dlc: true } })}>Add DLC…</button>`}</section>`}
       ${serials.length > 0 && html`<section><h3>Serial keys</h3>${serials.map(([n, v]) => html`<${Serial} n=${serials.length > 1 ? n : null} v=${v} />`)}</section>`}
-      ${ok.requirements.some(r => r.rows.length) && html`<section><h3>System requirements</h3><dl class="facts">${ok.requirements[0].rows.map(([a, b]) => html`<div><dt>${a.replace(/:$/, '')}</dt><dd>${b}</dd></div>`)}</dl></section>`}
+      ${ok.requirements.some(r => r.rows.some(x => String(x[1] || "").trim())) && html`<section><h3>System requirements</h3><dl class="facts">${ok.requirements[0].rows.filter(r => String(r[1] || "").trim()).map(([a, b]) => html`<div><dt>${a.replace(/:$/, '')}</dt><dd>${b}</dd></div>`)}</dl></section>`}
       <section class="links">${[['store', 'Store page'], ['forum', 'Forum'], ['support', 'Support']].filter(([a]) => ok.links[a]).map(([a, b]) => html`<button class="link" onClick=${() => call('openUrl', ok.links[a])}>${b}</button>`)}</section>
       </div></div>
     ${ok.seriesList.length > 0 && html`<div class="col-all">${ok.seriesList.map(x => html`<${Series} key=${'s' + k + x.name} s=${x} k=${k} />`)}</div>`}</div>`}
