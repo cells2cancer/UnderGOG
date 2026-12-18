@@ -1,0 +1,51 @@
+{
+  "appId": "app.undergog.server",
+  "productName": "UnderGOG Server",
+  "asar": true,
+  "electronLanguages": [
+    "en-US"
+  ],
+  "compression": "normal",
+  "directories": {
+    "output": "dist-server",
+    "buildResources": "assets"
+  },
+  "files": [
+    "main/**",
+    "renderer/**",
+    "assets/server.*",
+    "package.json"
+  ],
+  "extraResources": [
+    {
+      "from": "tools/innoextract",
+      "to": "innoextract"
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "assets/server.ico"
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "UnderGOG Server",
+    "artifactName": "UnderGOG-Server-Setup.exe",
+    "deleteAppDataOnUninstall": false,
+    "runAfterFinish": true
+  },
+  "extraMetadata": {
+    "name": "undergog-server",
+    "productName": "UnderGOG Server",
+    "main": "main/server-main.js"
+  }
+}

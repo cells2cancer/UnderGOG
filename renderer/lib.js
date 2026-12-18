@@ -1,0 +1,122 @@
+import { html, render, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from './vendor/preact.js';
+import DOMPurify from './vendor/purify.js';
+export { html, render, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect };
+
+// ---- tiny shared store ----
+const S = { games: [], jobs: [], settings: {}, collections: [], offline: [], warnings: [], toasts: [], page: { name: 'library' }, history: [], modal: null, menu: null, scan: null, player: null, filter: { q: '', show: 'all', type: '', kind: [], play: [], feat: [], done: '' }, panel: false, unpack: {}, ready: false };
+const subs = new Set();
+export const store = S;
+export function set(patch) { Object.assign(S, typeof patch === 'function' ? patch(S) : patch); subs.forEach(f => f()); }
+export function useStore() { const [, n] = useState(0); useEffect(() => { const f = () => n(x => x + 1); subs.add(f); return () => subs.delete(f); }, []); return S; }
+
+export function toast(text, kind = 'ok') {
+  const id = Math.random();
+  set(s => ({ toasts: [...s.toasts.slice(-3), { id, text, kind }] }));
+  setTimeout(() => set(s => ({ toasts: s.toasts.filter(t => t.id !== id) })), kind === 'ok' ? 4500 : 9000);
+}
+// Every request to the engine goes through here, so a failure always says something.
+export async function call(name, ...a) {
+  try { return await window.uc.call(name, ...a); } catch (e) { toast(e.message.replace(/^Error invoking remote method.*?Error: /, ''), 'bad'); return undefined; }
+}
+export function go(name, p = {}) {
+  set(s => ({ history: [...s.history.slice(-30), s.page], page: { name, ...p }, menu: null }));
+}
+export function back() { set(s => (s.history.length ? { page: s.history[s.history.length - 1], history: s.history.slice(0, -1), menu: null } : {})); }
+export const openGame = key => { if (!(S.page.name === 'game' && S.page.key === key)) go('game', { key }); };
+export const gameOf = key => S.games.find(g => g.key === key);
+export const jobOf = key => S.jobs.find(j => j.key === key && ['active', 'queued', 'paused', 'error'].includes(j.state));
+
+// ---- words and numbers ----
+export function size(n) {
+  if (n == null) return '';
+  if (n >= 1073741824) return (n / 1073741824).toFixed(n >= 107374182400 ? 0 : n >= 10737418240 ? 1 : 2) + ' GB';
+  if (n >= 1048576) return Math.round(n / 1048576) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+export function hours(s) { if (!s) return 'Not played'; if (s < 60) return 'Under a minute'; if (s < 7200) return `${Math.round(s / 60)} min`; return `${(s / 3600).toFixed(1)} hours`; }
+export function ago(t) {
+  if (!t) return 'Never';
+  const a = new Date(t), b = new Date(), day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), n = Math.round((day(b) - day(a)) / 864e5);
+  if (n === 0) return 'Today'; if (n === 1) return 'Yesterday'; if (n < 7) return `${n} days ago`;
+  return a.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: a.getFullYear() === b.getFullYear() ? undefined : 'numeric' });
+}
+export const agoIn = t => { const a = ago(t); return /^[A-Z][a-z]{2} /.test(a) ? a : a.toLowerCase(); };   // for the middle of a sentence
+export function date(t) { if (!t) return ''; const d = new Date(typeof t === 'number' && t < 1e12 ? t * 1000 : t); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
+export function eta(j) { if (!j.speed || j.speed < 1000) return ''; const s = (j.total - j.done) / j.speed; return s < 60 ? 'under a minute left' : s < 3600 ? `${Math.round(s / 60)} min left` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min left`; }
+export const pct = j => (j.total ? Math.min(100, Math.floor((j.done / j.total) * 100)) : 0);
+export const plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + 's'}`;
+export function phase(j) {
+  if (j.state === 'queued') return 'Waiting its turn'; if (j.state === 'paused') return 'Paused'; if (j.state === 'error') return 'Stopped';
+  return { copy: 'Downloading', install: 'Installing', finish: 'Finishing up', read: 'Reading the installer', check: 'Checking files', uninstall: 'Removing' }[j.phase] || 'Starting';
+}
+export const TYPES = { docs: 'Manuals & guides', audio: 'Soundtracks & audio', video: 'Videos', art: 'Art & wallpapers', other: 'Other goodies' };
+export const TYPE_ICON = { docs: 'book', audio: 'music', video: 'film', art: 'image', other: 'box', pdf: 'book', text: 'text', doc: 'book', image: 'image' };
+
+export const cleanHtml = h => DOMPurify.sanitize(h, { ALLOWED_TAGS: ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'hr', 'a', 'img', 'span', 'div', 'blockquote', 'table', 'tr', 'td', 'th', 'tbody'], ALLOWED_ATTR: ['href', 'src', 'alt'], ALLOWED_URI_REGEXP: /^(https:|uc:|\/\/)/i });
+export function Rich({ text, cls = '' }) {
+  const h = useMemo(() => cleanHtml(String(text || '')), [text]);
+  const onClick = e => { const a = e.target.closest('a'); if (a) { e.preventDefault(); call('openUrl', a.href); } };
+  return html`<div class="rich ${cls}" onClick=${onClick} onError=${e => e.target.tagName === 'IMG' && e.target.remove()} dangerouslySetInnerHTML=${{ __html: h }}></div>`;
+}
+
+// ---- icons: one stroke style, drawn on a 20 grid ----
+const I = {
+  play: 'M6 4l10 6-10 6z', stop: 'M5 5h10v10H5z', down: 'M10 3v9M6 8.500l4 4 4-4M4 16.500h12', search: 'M9 3.500a5.500 5.500 0 110 11 5.500 5.500 0 010-11zM13 13l4 4', gear: 'M10 7a3 3 0 110 6 3 3 0 010-6zM10 2v2.200M10 15.800V18M2 10h2.200M15.800 10H18M4.300 4.300l1.600 1.600M14.100 14.100l1.600 1.600M15.700 4.300l-1.600 1.600M5.900 14.100l-1.600 1.600',
+  dice: 'M3.500 3.500h13v13h-13zM7 7h.1M13 7h.1M10 10h.1M7 13h.1M13 13h.1',
+  funnel: 'M3 4h14l-5.500 6.500V16l-3 1.500v-7z', flip: 'M6.500 4v12M3.500 13l3 3 3-3M13.500 16V4M10.500 7l3-3 3 3',
+  star: 'M10 2.800l2.200 4.700 5 .7-3.600 3.500.9 5-4.500-2.400-4.500 2.400.9-5L2.800 8.200l5-.7z', folder: 'M2.500 5h5l1.500 2h8.500v9h-15z', book: 'M10 5.500C8 4 5 3.800 2.500 4.200v11c2.500-.4 5.500-.2 7.500 1.300 2-1.500 5-1.700 7.500-1.300v-11C15 3.800 12 4 10 5.500zM10 5.500v11', music: 'M7.500 15V4.500l9-1.500v10M7.500 15a2.200 2.200 0 11-4.400 0 2.200 2.200 0 014.400 0zM16.500 13a2.200 2.200 0 11-4.400 0 2.200 2.200 0 014.400 0z', film: 'M2.500 4h15v12h-15zM6 4v12M14 4v12M2.500 8H6M2.500 12H6M14 8h3.500M14 12h3.500', image: 'M2.500 4h15v12h-15zM2.500 13.500l4-4 3.500 3.500 2.500-2.500 5 4.500M13.200 7.500h.1', box: 'M10 2.500l7 3.500v8l-7 3.500L3 14V6zM3 6l7 3.500L17 6M10 9.500v8', text: 'M4 2.500h8l4 4v11H4zM7 9h6M7 12h6M7 15h4',
+  check: 'M4 10.500l4 4 8-9', x: 'M5 5l10 10M15 5L5 15', back: 'M12.500 4L6.500 10l6 6', chev: 'M5.500 7.500L10 12l4.500-4.500', right: 'M7.500 5.500L12 10l-4.500 4.500', more: 'M4.500 10h.1M10 10h.1M15.500 10h.1', pause: 'M7 4v12M13 4v12', next: 'M5 4l8 6-8 6zM15 4v12', prev: 'M15 4l-8 6 8 6zM5 4v12', vol: 'M3 8v4h3l4 3.500v-11L6 8zM13 7.500a3.500 3.500 0 010 5M15 5.500a6.500 6.500 0 010 9', shield: 'M10 2.500l6.500 2.500v5c0 4-3 6.500-6.500 7.500-3.500-1-6.500-3.500-6.500-7.500V5zM7 10l2.200 2.200L13 8.200', trash: 'M3.500 5.500h13M8 5.500V3.500h4v2M5 5.500l.8 11h8.400l.8-11M8.500 8.500v5M11.500 8.500v5', ext: 'M8 4H4v12h12v-4M11 3.500h5.500V9M16.500 3.500L9 11', save: 'M3.500 3.500h10l3 3v10h-13zM6.500 3.500v4h6v-4M6.500 16.500v-5h7v5', refresh: 'M16.300 8A6.700 6.700 0 1016.700 11M16.800 3.800V8h-4.200', plus: 'M10 4v12M4 10h12', grid: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z', warn: 'M10 3l8 14H2zM10 8v4M10 14.500h.1', key: 'M7 9.500a3.500 3.500 0 110 7 3.500 3.500 0 010-7zM9.500 10.500L16.500 3.500M13.500 6.500l2.500 2.500', cam: 'M2.500 6h3.500l1.500-2h5L14 6h3.500v10h-15zM10 8a3 3 0 110 6 3 3 0 010-6z', clock: 'M10 2.500a7.500 7.500 0 110 15 7.500 7.500 0 010-15zM10 5.500V10l3 2', eye: 'M1.500 10S4.500 4.500 10 4.500 18.500 10 18.500 10 15.500 15.500 10 15.500 1.500 10 1.500 10zM10 7.500a2.500 2.500 0 110 5 2.500 2.500 0 010-5z',
+};
+const SOLID = new Set(['play', 'stop']);
+export const Icon = ({ n, s = 16, fill }) => html`<svg class="ic" width=${s} height=${s} viewBox="0 0 20 20" fill=${SOLID.has(n) || fill ? 'currentColor' : 'none'} stroke="currentColor" stroke-width=${n === 'more' || n === 'dice' ? 2.6 : 1.5} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${I[n] || I.box} /></svg>`;
+
+export function Img({ src, cls = '', alt = '', fallback = null, ...p }) {
+  const [bad, setBad] = useState(null);
+  if (!src || bad === src) return fallback;
+  return html`<img class=${cls} src=${src} alt=${alt} loading="lazy" decoding="async" draggable=${false} onError=${() => setBad(src)} ...${p} />`;
+}
+export function Menu({ items, x, y }) {
+  const ref = useRef(), [pos, setPos] = useState({ left: x, top: y, visibility: 'hidden' });
+  useLayoutEffect(() => {
+    const r = ref.current.getBoundingClientRect();
+    setPos({ left: Math.max(6, Math.min(x, innerWidth - r.width - 6)), top: Math.max(42, Math.min(y, innerHeight - r.height - 6)) });
+    ref.current.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+  }, [x, y, items]);
+  const key = e => {
+    const b = [...ref.current.querySelectorAll('button:not(:disabled)')], i = b.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { b[(i + 1) % b.length].focus(); e.preventDefault(); } if (e.key === 'ArrowUp') { b[(i - 1 + b.length) % b.length].focus(); e.preventDefault(); }
+  };
+  const item = it => (it === '-' ? html`<hr />` : it.head ? html`<div class="menu-head">${it.head}</div>` : html`<button role="menuitem" disabled=${it.off} class=${it.cls || ''} onClick=${() => { set({ menu: null }); it.do(); }}><span class="menu-ic">${it.ic && html`<${Icon} n=${it.ic} s=${14} />`}</span>${it.t}</button>`);
+  return html`<div class="menu-veil" onMouseDown=${() => set({ menu: null })} onContextMenu=${e => { e.preventDefault(); set({ menu: null }); }}><div class="menu" role="menu" ref=${ref} style=${pos} onKeyDown=${key} onMouseDown=${e => e.stopPropagation()}>${items.filter(Boolean).map(item)}</div></div>`;
+}
+export function Modal({ title, children, wide, foot, onClose, cls = '' }) {
+  const close = onClose || (() => set({ modal: null }));
+  const ref = useRef();
+  useEffect(() => { const prev = document.activeElement; ref.current.focus(); return () => prev && prev.focus && prev.focus({ preventScroll: true }); }, []);
+  const trap = e => {
+    if (e.key !== 'Tab') return;
+    const f = [...ref.current.querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')].filter(x => x.offsetParent); if (!f.length) return;
+    if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === ref.current)) { f[f.length - 1].focus(); e.preventDefault(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { f[0].focus(); e.preventDefault(); }
+  };
+  return html`<div class="veil" onMouseDown=${e => e.target === e.currentTarget && close()}><div class="modal ${wide ? 'wide' : ''} ${cls}" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" ref=${ref} onKeyDown=${trap}>
+    <header><h2>${title}</h2><button class="icon-btn" aria-label="Close" onClick=${close}><${Icon} n="x" /></button></header>
+    <div class="modal-body">${children}</div>${foot && html`<footer>${foot}</footer>`}</div></div>`;
+}
+export const confirm = (title, body, yes, fn, kind = 'primary') => set({ modal: { type: 'confirm', title, body, yes, fn, kind } });
+export const Toggle = ({ on, set: s, label, note }) => html`<label class="toggle"><input type="checkbox" checked=${on} onChange=${e => s(e.target.checked)} /><i></i><span>${label}${note && html`<small>${note}</small>`}</span></label>`;
+
+
+// ---- what kind of game is it? GOG uses several names for the same thing, so they are folded together here ----
+const KINDS = [['Action', /^(action|hack and slash|beat 'em up|fighting)/i], ['Adventure', /^adventure/i], ['Role-playing (RPG)', /role.?playing|^rpg|\brpg\b/i], ['Strategy', /strateg|tactic|^rts$|^4x$/i], ['Simulator', /simulat|management|^building$|city.?build/i], ['Shooter', /shooter|^fps$/i], ['Point & click', /point.?(and|&|-).?click/i], ['Puzzle', /puzzle|hidden object|escape room/i], ['Platformer', /platform|metroidvania/i], ['Horror', /horror/i], ['Survival', /survival(?! horror)/i], ['Roguelike', /rogue/i], ['Stealth', /stealth/i], ['Visual novel', /visual novel|interactive fiction/i], ['Racing', /racing|driving/i], ['Sports', /sport/i], ['Arcade & pinball', /arcade|pinball/i], ['Card & board', /card|board game/i], ['Open world', /open world|sandbox/i], ['Turn-based', /turn.?based/i], ['Fantasy', /fantasy/i], ['Sci-fi', /sci.?fi|cyberpunk|space/i], ['Mystery & detective', /detective|mystery|investigation|noir/i], ['Historical', /histor/i]];
+const PLAY = [['Single player', /single/i], ['Co-op', /co.?op/i], ['Multiplayer', /multi|pvp|online/i]];
+const FEAT = [['Controller support', /controller|gamepad/i], ['VR', /^vr/i]];
+const match = (list, words) => list.filter(([, re]) => words.some(w => re.test(w))).map(x => x[0]);
+export const sortOf = g => ({ kinds: match(KINDS, [g.genre, ...g.genres, ...g.tags].filter(Boolean)), plays: match(PLAY, [...g.feats, ...g.tags]), gfeats: match(FEAT, g.feats) });
+export const FILTERS = { kind: ['Type of game', KINDS.map(x => x[0]), 'kinds'], play: ['Players', PLAY.map(x => x[0]), 'plays'], feat: ['Features', FEAT.map(x => x[0]), 'gfeats'] };
+
+// Five stars. Picking the same star again clears it.
+export function Stars({ n, set: pick, size: z = 18 }) {
+  const [over, setOver] = useState(0), v = over || n;
+  if (!pick) return n ? html`<span class="stars" role="img" aria-label=${`${n} out of 5 stars`}>${[1, 2, 3, 4, 5].map(i => html`<span class=${i <= n ? 'on' : ''}><${Icon} n="star" s=${z} fill=${i <= n} /></span>`)}</span>` : null;
+  return html`<span class="stars pick" role="group" aria-label="Your rating" onMouseLeave=${() => setOver(0)}>${[1, 2, 3, 4, 5].map(i => html`<button class=${i <= v ? 'on' : ''} aria-label=${plural(i, 'star')} aria-pressed=${i === n} onMouseEnter=${() => setOver(i)} onClick=${() => { setOver(0); pick(i === n ? 0 : i); }}><${Icon} n="star" s=${z} fill=${i <= v} /></button>`)}</span>`;
+}

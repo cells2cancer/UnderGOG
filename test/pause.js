@@ -1,0 +1,5 @@
+const fs=require('fs'),crypto=require('crypto');const{Jobs}=require('../main/jobs');const{Control}=require('../main/util');
+(async()=>{const s='/tmp/p_src.bin',d='/tmp/p_dst.bin';for(const f of[d,d+'.part'])fs.rmSync(f,{force:true});const b=crypto.randomBytes(400<<20);fs.writeFileSync(s,b);const f={name:'x',size:b.length,md5:crypto.createHash('md5').update(b).digest('hex')};
+const J=new Jobs({read:(g,f,pos)=>fs.createReadStream(s,{start:pos,highWaterMark:4<<20})},'/tmp/p.json',()=>{},{});let j={ctl:new Control(),done:0};setTimeout(()=>j.ctl.cancel(),150);try{await J.copy(null,d,f,j);console.log('no cancel?')}catch(e){console.log('stopped',e.message,fs.statSync(d+'.part').size>>20,'MB')}
+j={ctl:new Control(),done:0};let t=Date.now();await J.copy(null,d,f,j);console.log('resumed ok',j.done===f.size,fs.readFileSync(d).equals(b),Date.now()-t,'ms');
+fs.rmSync(d);fs.writeFileSync(d+'.part',Buffer.alloc(10<<20));j={ctl:new Control(),done:0};await J.copy(null,d,f,j);console.log('bad partial healed',j.done===f.size,fs.readFileSync(d).equals(b));fs.rmSync(s);fs.rmSync(d);process.exit(0)})();

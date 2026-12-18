@@ -1,0 +1,116 @@
+'use strict';
+// UnderGOG Server: sits on the computer that holds the GOG backup and shares it with UnderGOG at home.
+const { app, BrowserWindow, ipcMain, dialog, shell, net, Tray, Menu, nativeImage, clipboard, powerSaveBlocker, session, Notification } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const fsp = fs.promises;
+const os = require('os');
+const crypto = require('crypto');
+
+if (process.env.UC_DATA) app.setPath('userData', process.env.UC_DATA);
+if (!app.requestSingleInstanceLock()) app.quit(); else boot();
+
+function boot() {
+  app.setAppUserModelId('app.undergog.server');
+  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras');
+  const { Library } = require('./library'), { Jobs } = require('./jobs'), { Server, makeCode } = require('./server'), lan = require('./net');
+  const data = app.getPath('userData'), icon = path.join(__dirname, '..', 'assets', U.isWin ? 'server.ico' : 'server.png');
+  let w = null, tray = null, lib, jobs, srv, cfg, quitting = false, scan = null, block = null, problem = null;
+  const cfgFile = path.join(data, 'server.json'), save = () => U.writeJson(cfgFile, cfg);
+  const emit = (ch, d) => { if (w && !w.isDestroyed()) w.webContents.send('uc', ch, d); };
+  const toast = (text, kind = 'ok') => emit('toast', { text, kind });
+
+  // Windows knows which folders this computer shares, so the GOG-Backup share gives its own location away.
+  async function guess() {
+    const looks = async d => { try { const l = await fsp.readdir(d); return l.some(x => /^games$/i.test(x)) && (l.some(x => /^tool$/i.test(x)) || (await fsp.readdir(path.join(d, l.find(x => /^games$/i.test(x))))).length > 0); } catch { return false; } };
+    const found = [];
+    if (U.isWin) {
+      const r = await win.run(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Shares']);
+      for (const m of r.stdout.matchAll(/Path=([^\r\n]+?)(?:\\0|$)/gim)) found.push(m[1].trim());
+      for (const c of 'CDEFGHIJKLMNOPQRSTUVWXYZ') found.push(`${c}:\\GOG-Backup`, `${c}:\\GOG Backup`);
+    } else if (process.env.UC_ROOT) found.push(process.env.UC_ROOT);
+    for (const d of found.sort((a, b) => /gog/i.test(b) - /gog/i.test(a))) if (await looks(d)) return d;
+    return null;
+  }
+  const view = () => {
+    const v = lib.view(), real = v.games.filter(g => g.backedUp), root = lib.settings.roots[0] || null;
+    return {
+      name: cfg.name, code: cfg.code, address: srv && srv.port ? `${lan.myAddress()}${srv.port === lan.PORT ? '' : ':' + srv.port}` : null, host: os.hostname(), problem, root, offline: lib.offline.length > 0, warnings: lib.warnings,
+      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, jobs: jobs.view(), bat: lib.bat || null,
+      devices: cfg.devices.map(({ id, name, at, seen }) => ({ id, name, at, seen })), active: srv ? srv.downloads() : [], startWithWindows: cfg.startWithWindows, version: app.getVersion(),
+    };
+  };
+  let t; const push = () => { if (!t) t = setTimeout(() => { t = null; if (lib && jobs) emit('server', view()); }, 250); };
+
+  function tend() { // keep the computer awake only while something is being sent
+    const busy = srv && srv.active.size > 0;
+    if (busy && block === null) block = powerSaveBlocker.start('prevent-app-suspension'); else if (!busy && block !== null) { powerSaveBlocker.stop(block); block = null; }
+    push();
+  }
+  async function findBat() { const r = lib.settings.roots[0]; lib.bat = null; if (r) { const l = (await fsp.readdir(r).catch(() => [])).filter(f => /\.(bat|cmd)$/i.test(f)); if (l.length === 1) lib.bat = path.join(r, l[0]); } push(); }
+
+  // Watches the backup folder, and reads it again once things have been quiet for a moment.
+  let eyes = [], calm = null, since = 0;
+  async function watch() {
+    eyes.forEach(x => x.close()); eyes = []; const r = lib.settings.roots[0]; if (!r) return;
+    const stir = () => { const now = Date.now(); if (!since) since = now; clearTimeout(calm); calm = setTimeout(() => { since = 0; if (lib.scanning) return stir(); lib.scan({ quiet: true }); }, now - since > 4 * 60000 ? 0 : Number(process.env.UC_CALM) || 45000); };
+    const games = (await fsp.readdir(r).catch(() => [])).find(x => /^games$/i.test(x));
+    for (const d of [r, path.join(r, 'Tool'), games && path.join(r, games)].filter(Boolean)) try { const x = fs.watch(d, (_e, f) => { if (!/\.(log|tmp|part)$|token|resume/i.test(String(f || ''))) stir(); }); x.on('error', () => {}); eyes.push(x); } catch {}
+  }
+
+  function makeWindow() {
+    w = new BrowserWindow({ width: 900, height: 640, minWidth: 720, minHeight: 480, show: false, backgroundColor: '#14181d', icon, title: 'UnderGOG Server', titleBarStyle: 'hidden', titleBarOverlay: { color: '#0e1115', symbolColor: '#9aa6b2', height: 38 }, webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
+    w.removeMenu(); w.loadFile(path.join(__dirname, '..', 'renderer', 'server.html'));
+    w.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) w.show(); });
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault());
+    w.on('close', e => { if (!quitting && tray) { e.preventDefault(); w.hide(); if (!cfg.toldTray) { cfg.toldTray = true; save(); if (Notification.isSupported()) new Notification({ title: 'UnderGOG Server is still running', body: 'It’s by the clock. Right-click it there to stop it.' }).show(); } } });
+    w.on('closed', () => { w = null; });
+  }
+  const show = () => { if (!w) return; if (w.isMinimized()) w.restore(); w.show(); w.focus(); };
+  const quit = () => { quitting = true; if (srv) srv.stop(); app.quit(); };
+
+  const api = {
+    state: async () => view(),
+    setFolder: async () => { const r = await dialog.showOpenDialog(w, { title: 'Pick your GOG backup folder', properties: ['openDirectory'] }); if (r.canceled) return; await (lib.scanning || 0); await lib.setSettings({ roots: [r.filePaths[0]] }); lib.games = []; await findBat(); watch(); lib.scan(); },
+    rescan: () => { lib.scan(); },
+    openFolder: async () => { const e = await shell.openPath(lib.settings.roots[0]); if (e) throw new Error('Windows could not open that folder.'); },
+    runBackup: async () => { if (!lib.bat) throw new Error('There is no backup file to run in that folder.'); const e = await shell.openPath(lib.bat); if (e) throw new Error(e); },
+    checkBackup: () => { jobs.add({ type: 'checkbackup', key: '*', title: 'Whole backup' }); },
+    job: (op, id) => { if (['pause', 'resume', 'cancel'].includes(op)) return jobs[op](id); },
+    newCode: async () => { cfg.code = makeCode(); await save(); push(); },
+    remove: async id => { cfg.devices = cfg.devices.filter(d => d.id !== id); await save(); push(); },
+    rename: async n => { n = String(n).trim().slice(0, 40); if (n) { cfg.name = n; await save(); push(); } },
+    autostart: async on => { cfg.startWithWindows = !!on; await save(); if (U.isWin && app.isPackaged) app.setLoginItemSettings({ openAtLogin: cfg.startWithWindows, args: ['--hidden'] }); push(); },
+    savePictures: () => { lib.keepOffline(); },
+    copy: s => clipboard.writeText(String(s)),
+    // Only computers on the same home network are let through, and only to this program.
+    firewall: async () => {
+      if (!U.isWin) throw new Error('Only needed on Windows.');
+      const rule = 'UnderGOG Server', c = await win.runAsAdmin(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), `/d /s /c "netsh advfirewall firewall delete rule name="${rule}" & netsh advfirewall firewall add rule name="${rule}" dir=in action=allow program="${process.execPath}" enable=yes profile=any remoteip=localsubnet"`);
+      if (c === 1223) throw new Error('Windows asked for permission and it was not given.'); if (c) throw new Error('Windows would not change the firewall.');
+    },
+    exit: quit,
+  };
+  ipcMain.handle('uc', async (e, name, ...a) => { if (!w || e.sender !== w.webContents || !Object.hasOwn(api, name)) return { error: 'Not allowed' }; try { return { ok: await api[name](...a) }; } catch (err) { return { error: err.message || String(err) }; } });
+  app.on('second-instance', show); app.on('before-quit', () => { quitting = true; }); app.on('window-all-closed', () => {});
+
+  app.whenReady().then(async () => {
+    session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+    cfg = { id: crypto.randomUUID(), name: os.hostname(), code: makeCode(), devices: [], startWithWindows: true, ...(await U.readJson(cfgFile, {})) }; const first = !fs.existsSync(cfgFile); await save();
+    meta.init(path.join(data, 'art'), (u, o) => net.fetch(u, o), require('./logo')(nativeImage));
+    inno.init(U.isWin ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'tools'), 'innoextract', 'innoextract.exe') : 'innoextract', path.join(data, 'store')); extras.init(path.join(data, 'extras'));
+    lib = new Library(data, (ch, d) => { if (ch === 'scan') scan = d.busy ? d.text : null; if (ch === 'arrived' && d.fresh.length) toast(`New: ${d.fresh.slice(0, 3).map(g => g.title).join(', ')}${d.fresh.length > 3 ? ` and ${d.fresh.length - 3} more` : ''}`); if (srv && ch !== 'scan') srv.bump(); push(); });
+    lib.headless = true; await lib.open();
+    if (!lib.settings.roots.length) { const g = await guess(); if (g) await lib.setSettings({ roots: [g] }); }
+    jobs = new Jobs(lib, path.join(data, 'jobs.json'), push, { runSetups: async () => [], done: () => toast('Finished checking the backup.'), failed: j => toast(j.error, 'bad') }); await jobs.load();
+    srv = new Server(lib, cfg, save, tend);
+    try { await srv.start(); } catch (e) { problem = `The server could not start (${e.code || e.message}).`; }
+    if (first && U.isWin && app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+    makeWindow();
+    try { tray = new Tray(U.isWin ? icon : nativeImage.createFromPath(icon).resize({ width: 16 })); tray.setToolTip('UnderGOG Server'); tray.on('click', show); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open', click: show }, { label: 'Look for new games', click: () => lib.scan() }, { type: 'separator' }, { label: 'Stop the server', click: quit }])); } catch {}
+    await findBat(); watch(); if (lib.settings.roots.length) lib.scan();
+    setInterval(() => { if (srv.active.size) push(); }, 1000);
+    setInterval(() => { if (lib.settings.roots.length && Date.now() - (lib.lastScan || 0) > 10 * 60000) lib.scan({ quiet: true }); }, 60000);
+    if (process.env.UC_TEST) global.__uc = { lib, srv, cfg, api };
+  });
+}

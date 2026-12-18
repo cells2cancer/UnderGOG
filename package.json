@@ -1,0 +1,67 @@
+{
+  "name": "undergog",
+  "productName": "UnderGOG",
+  "version": "2.0.0",
+  "description": "A Steam-style library for your own GOG backup",
+  "author": "UnderGOG",
+  "main": "main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win && electron-builder --win --config server-build.json"
+  },
+  "dependencies": {
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  },
+  "build": {
+    "appId": "app.undercroft.library",
+    "productName": "UnderGOG",
+    "asar": true,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "compression": "normal",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main/**",
+      "renderer/**",
+      "assets/icon.*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "tools/innoextract",
+        "to": "innoextract"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "UnderGOG",
+      "artifactName": "UnderGOG-Setup.exe",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "include": "assets/installer.nsh"
+    }
+  }
+}
