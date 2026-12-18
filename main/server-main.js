@@ -12,7 +12,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); else boot();
 
 function boot() {
   app.setAppUserModelId('app.undergog.server');
-  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras');
+  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), guides = require('./guides');
   const { Library } = require('./library'), { Jobs } = require('./jobs'), { Server, makeCode } = require('./server'), lan = require('./net'), { Updates, PAGE } = require('./updates'); let upd = null;
   const data = app.getPath('userData'), icon = path.join(__dirname, '..', 'assets', U.isWin ? 'server.ico' : 'server.png');
   let w = null, tray = null, lib, jobs, srv, cfg, quitting = false, scan = null, block = null, problem = null;
@@ -36,7 +36,7 @@ function boot() {
     const v = lib.view(), real = v.games.filter(g => g.backedUp), root = lib.settings.roots[0] || null;
     return {
       name: cfg.name, code: cfg.code, address: srv && srv.port ? `${lan.myAddress()}${srv.port === lan.PORT ? '' : ':' + srv.port}` : null, web: srv && srv.port ? lan.addresses().map(ip => `http://${ip}:${srv.port}`) : [], host: os.hostname(), problem, root, offline: lib.offline.length > 0, warnings: lib.warnings,
-      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, jobs: jobs.view(), bat: lib.bat || null,
+      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, guides: guides.status(lib.games), jobs: jobs.view(), bat: lib.bat || null,
       devices: cfg.devices.map(({ id, name, at, seen }) => ({ id, name, at, seen })), active: srv ? srv.downloads() : [], startWithWindows: cfg.startWithWindows, version: app.getVersion(), update: upd ? upd.view() : null,
     };
   };
@@ -67,7 +67,7 @@ function boot() {
     w.on('closed', () => { w = null; });
   }
   const show = () => { if (!w) return; if (w.isMinimized()) w.restore(); w.show(); w.focus(); };
-  const quit = () => { quitting = true; if (srv) srv.stop(); app.quit(); };
+  const quit = () => { quitting = true; guides.halt(); if (srv) srv.stop(); app.quit(); };
 
   const api = {
     state: async () => view(),
@@ -82,6 +82,7 @@ function boot() {
     rename: async n => { n = String(n).trim().slice(0, 40); if (n) { cfg.name = n; await save(); push(); } },
     autostart: async on => { cfg.startWithWindows = !!on; await save(); if (U.isWin && app.isPackaged) app.setLoginItemSettings({ openAtLogin: cfg.startWithWindows, args: ['--hidden'] }); push(); },
     savePictures: () => { lib.keepOffline(); },
+    guidesNow: () => { guides.retry(); lib.keepGuides(lib.games); },
     guide: async () => { const f = path.join(data, 'UnderGOG guide.html'); await fsp.writeFile(f, await fsp.readFile(path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'))); const e = await shell.openPath(f); if (e) throw new Error(e); },
     updateCheck: () => upd.check(), updateGet: () => upd.fetch(), updatePage: () => shell.openExternal(PAGE),
     updateApply: async () => { if (srv && srv.active.size) throw new Error('Someone is downloading a game right now. Restart when it’s done.'); quitting = true; if (srv) srv.stop(); app.relaunch(); app.quit(); },
@@ -104,6 +105,7 @@ function boot() {
     meta.init(path.join(data, 'art'), (u, o) => net.fetch(u, o), require('./logo')(nativeImage));
     inno.init(U.isWin ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'tools'), 'innoextract', 'innoextract.exe') : 'innoextract', path.join(data, 'store')); extras.init(path.join(data, 'extras'));
     lib = new Library(data, (ch, d) => { if (ch === 'scan') scan = d.busy ? d.text : null; if (ch === 'arrived' && d.fresh.length) toast(`New: ${d.fresh.slice(0, 3).map(g => g.title).join(', ')}${d.fresh.length > 3 ? ` and ${d.fresh.length - 3} more` : ''}`); if (srv && ch !== 'scan') srv.bump(); push(); });
+    let wasBusy = false; await guides.init(data, (u, o) => net.fetch(u, o), () => { const b = guides.status([]).busy; if (wasBusy && !b && srv) srv.bump(); wasBusy = b; push(); });
     lib.headless = true; await lib.open();
     if (!lib.settings.roots.length) { const g = await guess(); if (g) await lib.setSettings({ roots: [g] }); }
     jobs = new Jobs(lib, path.join(data, 'jobs.json'), push, { runSetups: async () => [], done: () => toast('Finished checking the backup.'), failed: j => toast(j.error, 'bad') }); await jobs.load();
@@ -116,6 +118,7 @@ function boot() {
     const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
     await findBat(); watch(); if (lib.settings.roots.length) lib.scan();
     setInterval(() => { if (srv.active.size) push(); }, 1000);
+    setInterval(() => { if (guides.status([]).busy) srv.bump(); }, 10 * 60000);       // let the other computers pick up finished guides along the way
     setInterval(() => { if (lib.settings.roots.length && Date.now() - (lib.lastScan || 0) > 10 * 60000) lib.scan({ quiet: true }); }, 60000);
     if (process.env.UC_TEST) global.__uc = { lib, srv, cfg, api };
   });

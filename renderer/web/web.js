@@ -53,7 +53,7 @@ function Game({ k, name, lost }) {
     <main class="page"><section class="left">
       ${g.screens.length > 0 && html`<h2>Screenshots</h2><div class="shots">${g.screens.slice(0, 12).map((s, i) => html`<button aria-label="Screenshot ${i + 1}" onClick=${() => setBig(i)}><${Pic} src=${s.t} /></button>`)}</div>`}
       ${(about || g.summary) && html`<h2>About</h2><div class="about" dangerouslySetInnerHTML=${{ __html: about || DOMPurify.sanitize(g.summary) }}></div>`}</section>
-    <aside>${base.length ? base.map((u, i) => html`<${Get} key=${u.name} k=${k} u=${u} main=${i === 0} />`) : html`<p>No installer on the server for this one.</p>`}
+    <aside><a class="x guide" href=${'/web/guide?k=' + encodeURIComponent(k)} target="_blank"><small>Game guide</small><b>Controls, how to play, walkthrough and fixes</b><span>Open</span></a>${base.length ? base.map((u, i) => html`<${Get} key=${u.name} k=${k} u=${u} main=${i === 0} />`) : html`<p>No installer on the server for this one.</p>`}
       ${base.length > 0 && html`<p class="how">${base[0].files.length > 1 ? 'Keep all the files in the same folder. ' : ''}When it’s done, open <b>${first}</b> to install the game.</p>`}
       ${dlc.length > 0 && html`<h2>DLC</h2>${dlc.map(u => html`<${Get} key=${u.name} k=${k} u=${u} />`)}`}
       ${g.extras.length > 0 && html`<h2>Extras</h2>${g.extras.map(x => html`<a class="x ${x.type}" href=${link(k, x.name)} download><small>${KIND[x.type] || 'Extra'}</small><b>${x.title}</b><span>${size(x.size)}</span></a>`)}`}

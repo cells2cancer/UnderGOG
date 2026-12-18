@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const inno = require('./inno'), meta = require('./meta'), extras = require('./extras'), series = require('./series');
 const { atHome, bare, answer, PORT } = require('./net');
 const { inside } = require('./util');
-const web = require('./web');
+const web = require('./web'), guides = require('./guides');
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -16,7 +16,7 @@ const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
 class Server {
   // cfg: { id, name, port, code, devices: [{ id, name, hash, at, seen }] }
   constructor(lib, cfg, save, onChange) { Object.assign(this, { lib, cfg, save, onChange }); this.active = new Map(); this.tries = []; this._rev = ''; }
-  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length }; }
+  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length, guides: 1 }; }
 
   async start() {
     this.http = http.createServer((q, r) => this.handle(q, r).catch(e => { if (!r.headersSent) this.json(r, 500, { error: 'Something went wrong on the server.' }); else r.destroy(); if (process.env.UC_TEST) console.error(e); }));
@@ -32,7 +32,7 @@ class Server {
   // Clients ask for this often; it only changes when there is something new to fetch.
   bump() {
     clearTimeout(this._b); this._lib = null;
-    this._b = setTimeout(() => { this._lib = null; const g = this.games(); this._rev = sha(JSON.stringify([g, g.map(x => (meta.peek(x.key) || {}).at), (this.lib.pics || {}).have, series.stamp()])).slice(0, 16); }, 1500);
+    this._b = setTimeout(() => { this._lib = null; const g = this.games(); this._rev = sha(JSON.stringify([g, g.map(x => (meta.peek(x.key) || {}).at), (this.lib.pics || {}).have, guides.stamp(), series.stamp()])).slice(0, 16); }, 1500);
   }
   games() {
     return this._lib || (this._lib = this.lib.games.filter(g => !g.regId).map(({ root, dir, localBg, ...g }) => ({ ...g, installers: g.installers.map(u => ({ ...u, gid: inno.cachedId(u) })) })));

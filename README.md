@@ -25,6 +25,12 @@ Screenshots, the full description and patch notes, with manuals, soundtracks, vi
 
 <p align="center"><img src="docs/pictures/game.webp" alt="A game's page, with its extras"></p>
 
+## A guide for every game
+
+Controls, how to play, crafting, cheats and fixes, in one window you can search. Guides are saved on your computer, so they work with no internet. New games get one by themselves.
+
+<p align="center"><img src="docs/pictures/game-guide.webp" alt="A game guide open at its fixes"></p>
+
 ## One computer shares, everyone plays
 
 UnderGOG Server sits on the computer with the backup. Others type a code once. It answers only on your home network, and nobody can change or delete anything.
@@ -47,6 +53,8 @@ Open the server's address on a phone, tablet or another computer to look through
 Also: verify and repair, automatic save backups, screenshots with a key you choose, collections, series, custom artwork, and an **Update** button when there's a new version.
 
 ## Good to know
+
+- Parts of the guides come from PCGamingWiki, Wikipedia and StrategyWiki. UnderGOG fetches them on your own computer, credits them in every guide, and doesn't keep copies here.
 
 - It reads a backup made with [gogrepoc](https://github.com/kalanyr/gogrepoc). You need your own GOG account and games. No games are included here.
 - It never uses GOG Galaxy, and there's no account to make.

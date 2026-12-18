@@ -2,7 +2,7 @@
 // UnderGOG in a web browser: look through the library and download installers. Served by UnderGOG Server, same code, same home-network rule.
 const path = require('path');
 const fsp = require('fs').promises;
-const meta = require('./meta');
+const meta = require('./meta'), guides = require('./guides');
 const { inside } = require('./util');
 
 const DIR = path.join(__dirname, '..', 'renderer');
@@ -67,6 +67,10 @@ async function handle(srv, q, r, u, ip) {
     await srv.send(q, r, f, null, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' }); return true;
   }
   if (p === '/web/game') { srv.json(r, 200, one(lib, g)); return true; }
+  if (p === '/web/guide') {
+    const f = await guides.ensure(g);
+    await srv.send(q, r, f, null, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }); return true;
+  }
   if (p === '/web/get') {
     const i = g.installers.flatMap(x => x.files).find(x => x.name === a('f')), x = !i && g.extras.find(e => e.name === a('f')), rel = i || x; if (!rel) return no(404, 'That file isn’t on the server any more.');
     const name = path.basename(rel.name), ascii = name.replace(/[^\x20-\x7e]|["\\%]/g, '_');

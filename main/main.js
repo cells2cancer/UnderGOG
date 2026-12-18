@@ -28,7 +28,7 @@ function boot() {
   const U = require('./util');
   const { Library } = require('./library');
   const { Jobs } = require('./jobs');
-  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
+  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
   let upd = null;
   const gameKeys = new keyTools.Keys(globalShortcut);
 
@@ -89,6 +89,7 @@ function boot() {
   }
   async function handle(req) {
     const u = new URL(req.url), p = u.pathname.slice(1).split('/').map(decodeURIComponent);
+    if (u.host === 'wiki') return wikis.serve(u);
     let f = null;
     if (u.host === 'art') { const d = meta.slot(p[0]); f = path.join(d, path.basename(p[1] || '')); if (!U.inside(d, f)) f = null; else if (lib.remote && /^[\w.-]+$/.test(p[1] || '') && !/^custom-/.test(p[1]) && !(await U.exists(f))) await lib.remote.save('/ug/asset', { k: p[0], f: p[1] }, null, f).catch(() => {}); }
     else if (u.host === 'shot') f = await meta.screenshot(p[0], +p[1], p[2] === 'full').catch(() => null);
@@ -164,12 +165,25 @@ function boot() {
   const openUrl = u => { if (/^https:\/\//i.test(u)) shell.openExternal(u); };
 
   // Manuals open in their own window so they can sit on another monitor while the game runs.
-  function reader(file, title) {
-    const w = new BrowserWindow({ width: 900, height: 1000, title, icon: iconPath, backgroundColor: '#14181d', autoHideMenuBar: true, webPreferences: { plugins: true, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  function reader(file, title, o = {}) {
+    const w = new BrowserWindow({ width: o.width || 900, height: 1000, title, icon: iconPath, backgroundColor: '#14181d', autoHideMenuBar: true, webPreferences: { plugins: true, sandbox: true, contextIsolation: true, nodeIntegration: false } });
     w.removeMenu(); w.on('page-title-updated', e => e.preventDefault());
     w.webContents.setWindowOpenHandler(({ url }) => { openUrl(url); return { action: 'deny' }; });
     w.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'F11') w.setFullScreen(!w.isFullScreen()); if (i.type === 'keyDown' && i.key === 'Escape' && w.isFullScreen()) w.setFullScreen(false); });
-    w.loadFile(file);
+    w.webContents.on('will-navigate', (e, u) => { if (!u.startsWith('file:')) { e.preventDefault(); openUrl(u); } });
+    w.loadFile(file, o.hash ? { hash: o.hash } : {}); return w;
+  }
+  // One guide window per game, so pressing the button again brings back the one already open.
+  const guideWins = new Map();
+  async function guideFile(g) {
+    const f = guides.file(g.key); if (await U.exists(f)) return f;
+    if (g.remote && lib.remote) try { return await lib.remote.save('/ug/asset', { k: g.key, f: 'guide.html' }, null, f); } catch {}
+    return guides.ensure(g);
+  }
+  async function openGuide(key, hash) {
+    const g = lib.get(key), f = await guideFile(g), old = guideWins.get(key);
+    if (old && !old.isDestroyed()) { old.loadFile(f, hash ? { hash } : {}); if (old.isMinimized()) old.restore(); old.focus(); return; }
+    const w = reader(f, `${lib.st(key).title || g.title} guide`, { width: 1240, hash }); guideWins.set(key, w); w.on('closed', () => guideWins.delete(key));
   }
 
   // ---- playing ----
@@ -263,7 +277,7 @@ function boot() {
   const progress = (key, name) => { let t = 0; return (a, b) => { if (Date.now() - t > 200 || a === b) { t = Date.now(); emit('unpack', { key, name, p: b ? a / b : 1 }); } }; };
 
   const api = {
-    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), version: app.getVersion(), update: upd ? upd.view() : null }),
+    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), guides: guides.status(lib.games), wikis: wikis.view(), version: app.getVersion(), update: upd ? upd.view() : null }),
     detail: key => lib.detail(key),
     profile: async () => {
       const pics = [];
@@ -283,7 +297,7 @@ function boot() {
     refreshArt: async key => { if (lib.remote && !(key && lib.get(key).own)) return lib.mirror(); if (key) { const g = lib.get(key); await meta.fetchMeta(g, { force: true, altId: lib.idsOf(g)[0] }); lib.push(); lib.keepOffline(); } else lib.keepOffline(true); },
     keepOffline: () => { lib.keepOffline(); },
     set: async patch => {
-      const allow = ['mode', 'roots', 'mine', 'libraries', 'lang', 'closeToTray', 'startWithWindows', 'autoSaveBackup', 'saveStore', 'shotDir', 'coverSize', 'sort', 'sortRev', 'notify', 'hideMissing', 'volume'];
+      const allow = ['mode', 'roots', 'mine', 'libraries', 'lang', 'closeToTray', 'startWithWindows', 'autoSaveBackup', 'saveStore', 'shotDir', 'coverSize', 'sort', 'sortRev', 'notify', 'hideMissing', 'volume', 'guides'];
       const p = Object.fromEntries(Object.entries(patch).filter(([k]) => allow.includes(k)));
       await lib.setSettings(p);
       if ('startWithWindows' in p && U.isWin) app.setLoginItemSettings({ openAtLogin: p.startWithWindows, args: ['--hidden'] });
@@ -299,6 +313,32 @@ function boot() {
     },
     openShots: async () => { await fsp.mkdir(shotRoot(), { recursive: true }); const e = await shell.openPath(shotRoot()); if (e) throw new Error(e); },
     guide: async () => { const f = path.join(data, 'UnderGOG guide.html'); await fsp.writeFile(f, await fsp.readFile(path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'))); const e = await shell.openPath(f); if (e) throw new Error(e); },
+    // ---- game guides ----
+    gameGuide: (key, part) => openGuide(key, part),
+    gameGuideAgain: async key => { const g = lib.get(key); if (g.remote && lib.remote && !guides.special(g)) { await offlineMsg(g, () => lib.remote.save('/ug/asset', { k: key, f: 'guide.html' }, null, guides.file(key))); } else await guides.refresh(g).catch(e => { throw new Error(/ENOTFOUND|INTERNET|fetch|network|abort/i.test(String(e.message) + e.code) ? 'No internet right now, so the guide you have was kept.' : e.message); }); lib.push(); const w = guideWins.get(key); if (w && !w.isDestroyed()) w.reload(); },
+    gameGuideSave: async key => {
+      const g = lib.get(key), f = await guideFile(g), r = await dialog.showSaveDialog(win1, { title: 'Save this guide', defaultPath: path.join(app.getPath('documents'), `${U.safeName(g.title)} guide.html`), filters: [{ name: 'Web page', extensions: ['html'] }] });
+      if (r.canceled) return false; await fsp.copyFile(f, r.filePath); return true;
+    },
+    guidesNow: () => { guides.retry(); if (lib.remote) lib.mirror(); guides.run(lib.games.filter(g => !g.remote || guides.special(g))).catch(() => {}); },
+    guidesSave: async () => {
+      const r = await dialog.showOpenDialog(win1, { title: 'Where should the guides go?', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return 0;
+      const d = path.join(r.filePaths[0], 'UnderGOG Guides'); await fsp.mkdir(d, { recursive: true }); let n = 0;
+      for (const g of lib.games) try { await fsp.copyFile(await guideFile(g), path.join(d, `${U.safeName(g.title)}.html`)); n++; } catch {}
+      shell.openPath(d); return n;
+    },
+    // ---- whole wikis for offline reading ----
+    wikiOpen: async name => {
+      await wikis._.reader(name); const old = guideWins.get('wiki:' + name); if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.focus(); return; }
+      const w = new BrowserWindow({ width: 1280, height: 1000, title: wikis.ALL[name].name, icon: iconPath, backgroundColor: '#14181d', autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+      w.removeMenu(); w.on('page-title-updated', e => e.preventDefault()); w.webContents.setWindowOpenHandler(({ url }) => { openUrl(url); return { action: 'deny' }; });
+      const stay = (e, url) => { if (!url.startsWith('uc://wiki/')) { e.preventDefault(); openUrl(url); } }; w.webContents.on('will-navigate', stay); w.webContents.on('will-frame-navigate', e => stay(e, e.url));
+      w.loadURL(`uc://wiki/${name}/-/shell`); guideWins.set('wiki:' + name, w); w.on('closed', () => guideWins.delete('wiki:' + name));
+    },
+    wikiGet: name => { const v = wikis.view()[name]; if (!v) return; return U.freeSpace(data).then(f => { if (f && f.free != null && f.free < v.size * 1.1) throw new Error('There isn’t enough free space on this drive for that wiki.'); wikis.get(name).then(() => toast(`${v.name} is ready to read offline.`), e => e.quiet || toast(/ENOTFOUND|INTERNET|fetch failed/i.test(e.message) ? 'No internet right now. The wiki picks up where it stopped next time.' : e.message, 'bad')); }); },
+    wikiStop: name => wikis.stop(name),
+    wikiRemove: name => { const w = guideWins.get('wiki:' + name); if (w && !w.isDestroyed()) w.close(); return wikis.remove(name); },
+    guidesState: () => guides.status(lib.games),
     updateCheck: () => upd.check(),
     updateGet: () => upd.fetch(),
     updatePage: () => shell.openExternal(require('./updates').PAGE),
@@ -415,7 +455,7 @@ function boot() {
   });
 
   app.on('second-instance', (_e, argv) => { const k = argKey(argv); if (k) playGame(k).then(r => { if (r.ask) { show(); emit('ask', { key: k, tasks: r.ask }); } }).catch(er => { show(); toast(er.message, 'bad'); }); else show(); });
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; guides.halt(); });
   app.on('window-all-closed', () => { if (quitting) app.quit(); });
 
   app.whenReady().then(async () => {
@@ -425,6 +465,8 @@ function boot() {
     meta.init(path.join(data, 'art'), (u, o) => net.fetch(u, o), require('./logo')(nativeImage));
     inno.init(toolPath, path.join(data, 'store')); extras.init(path.join(data, 'extras'));
     lib = new Library(data, emit);
+    { let t = null; await guides.init(data, (u, o) => net.fetch(u, o), () => { if (!t) t = setTimeout(() => { t = null; emit('guides', guides.status(lib.games)); }, 400); }, g => { const i = lib.installOf(g); return i ? i.path : null; }); }
+    await wikis.init(data, (u, o) => net.fetch(u, o), () => emit('wikis', wikis.view()));
     await fsp.mkdir(path.join(data, 'extras'), { recursive: true });
     const env = process.env.UC_ROOT ? { roots: [process.env.UC_ROOT], mode: 'folder', libraries: [process.env.UC_LIB] } : {};
     await lib.open({ saveStore: path.join(app.getPath('documents'), 'UnderGOG Saves'), ...env });
@@ -451,6 +493,6 @@ function boot() {
     const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
     setInterval(() => poll().catch(() => {}), Number(process.env.UC_POLL) || 30000);
     setInterval(() => { if ((lib.settings.mode === 'folder' || lib.settings.mine.length) && Date.now() - (lib.lastScan || 0) > 15 * 60000) lib.scan({ quiet: true }); }, 60000);
-    if (process.env.UC_TEST) global.__uc = { lib, jobs, api, meta, gameKeys, capture };
+    if (process.env.UC_TEST) global.__uc = { guides, wikis, openGuide, lib, jobs, api, meta, gameKeys, capture };
   });
 }

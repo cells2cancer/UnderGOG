@@ -4,10 +4,10 @@ from PIL import Image
 H=os.path.dirname(os.path.abspath(__file__)); R=os.path.join(H,'..','..'); S=os.environ.get('PICS','/tmp/pics')
 src=open(H+'/content.js',encoding='utf-8').read(); page=open(H+'/page.html',encoding='utf-8').read()
 # left, top, right, bottom in window units
-CROP={'welcome':(0,0,1180,420),'welcome-folder':(0,0,1180,420),'connect':(330,190,850,550),'game-install':(0,0,1180,420),'play':(0,0,1180,420),'server-code':(0,0,900,250),'server-backup':(0,0,900,320),'server-computers':(0,300,900,640),'install':(250,110,930,630),'verify':(220,110,960,630),'saves':(220,110,960,630),'artwork':(220,110,960,630),'extras':(760,290,1180,690),'music':(0,440,1180,740),'keys':(250,220,1180,740),'own-games':(250,0,1180,460),'settings-install':(250,0,1180,460),'settings-app':(250,340,1180,740),'update':(0,0,1180,430),'web-login':(320,190,860,560),'web-phone':None,'offline':(0,0,1180,430),'menu':(0,400,800,740),'filter':(250,30,1180,560),'downloads':(0,0,1180,400)}
+CROP={'welcome':(0,0,1180,420),'welcome-folder':(0,0,1180,420),'connect':(330,190,850,550),'game-install':(0,0,1180,420),'play':(0,0,1180,420),'server-code':(0,0,900,250),'server-backup':(0,0,900,320),'server-computers':(0,300,900,640),'install':(250,110,930,630),'verify':(220,110,960,630),'saves':(220,110,960,630),'artwork':(220,110,960,630),'extras':(760,200,1180,740),'guide-bar':(760,340,1180,570),'music':(0,440,1180,740),'keys':(250,220,1180,740),'own-games':(250,0,1180,460),'settings-install':(250,0,1180,460),'settings-app':(250,340,1180,740),'update':(0,0,1180,430),'web-login':(320,190,860,560),'web-phone':None,'offline':(0,0,1180,430),'menu':(0,400,800,740),'filter':(250,30,1180,560),'downloads':(0,0,1180,400)}
 def load(n):
     if n=='logo': return Image.open(R+'/renderer/logo.png').convert('RGBA')
-    if n=='warning': return Image.open(S+'/warning.png').convert('RGB')
+    if n=='warning': return Image.open(H+'/warning.png').convert('RGB')
     im=Image.open(f'{S}/{n}.png').convert('RGB')
     if n=='shot-saved': return im.crop((640,620,1900,1200))
     c=CROP.get(n); return im.crop([int(v*1.5) for v in c]) if c else im

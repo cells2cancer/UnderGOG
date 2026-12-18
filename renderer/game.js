@@ -24,6 +24,7 @@ export function gameMenu(e, g) {
     '-',
     g.installed && { t: 'Open game folder', ic: 'folder', do: () => call('browse', g.key, 'game') },
     g.backedUp && !g.remote && { t: 'Open backup folder', ic: 'folder', do: () => call('browse', g.key, 'backup') },
+    { t: 'Open game guide', ic: 'book', do: () => call('gameGuide', g.key) },
     g.nx > 0 && { t: 'Manuals, music & extras', ic: 'book', do: () => { openGame(g.key); setTimeout(() => document.getElementById('extras')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); } },
     g.installed && { t: 'Verify integrity of files', ic: 'shield', off: g.running || busy, do: () => { call('verify', g.key); toast(`Checking ${g.title}. See Downloads for progress.`); } },
     g.installed && { t: 'Create desktop shortcut', ic: 'ext', do: () => call('shortcut', g.key) },
@@ -91,6 +92,26 @@ export async function openFile(ctx, files, f) {
   if (f.kind === 'video' && f.inApp) return set({ modal: { type: 'watch', ctx, file: f } });
   if (f.kind === 'text') return set({ modal: { type: 'text', ctx, file: f } });
   return call('extraExternal', gkey, x.name, f.name);
+}
+
+// Some games have a whole wiki that can be kept on this computer.
+function Wiki({ name }) {
+  const s = useStore(), w = name && s.wikis && s.wikis[name]; if (!w) return null;
+  const get = () => confirm(`Get ${w.name}?`, html`<p>This is the whole wiki with its pictures, for reading without internet. It's a ${size(w.size)} download from Kiwix, a free library of offline wikis. You can stop it and go on later.</p>`, 'Download', () => call('wikiGet', name));
+  const menu = e => { if (!w.ready) return; e.preventDefault(); e.stopPropagation(); set({ menu: { x: e.clientX, y: e.clientY, items: [{ t: 'Open the wiki', ic: 'book', do: () => call('wikiOpen', name) }, { t: 'Get the newest copy', ic: 'refresh', off: !!w.busy, do: get }, { t: `Delete it (${size(w.size)})`, ic: 'trash', do: () => call('wikiRemove', name) }] } }); };
+  return html`<div class="xrow wikirow" onContextMenu=${menu}><div class="xhead"><button class="xmain" onClick=${() => (w.ready ? call('wikiOpen', name) : w.busy ? null : get())}><span class="xic"><${Icon} n=${w.ready ? 'text' : 'down'} s=${18} /></span><span class="xname">${w.name}<small>${w.busy ? `Downloading, ${size(w.busy.done)} of ${size(w.busy.total)}` : w.ready ? 'The whole wiki, saved for offline' : `Get the whole wiki for offline, ${size(w.size)}`}</small></span></button>${w.busy && html`<button class="link" onClick=${() => call('wikiStop', name)}>Stop</button>`}</div>${w.busy && html`<span class="jbar"><i style="width:${Math.floor((w.busy.done / w.busy.total) * 100)}%"></i></span>`}</div>`;
+}
+
+// The way into a game's own guide. It opens in its own window, so it can sit on another monitor while you play.
+function Guide({ d, g }) {
+  const s = useStore(), [busy, setBusy] = useState(false), me = s.guides && s.guides.now && s.guides.now.title === d.title, r = d.guide;
+  const again = async () => { setBusy(true); toast(`Getting the guide for ${g.title} again.`); await call('gameGuideAgain', d.key); setBusy(false); };
+  const save = async () => { if (await call('gameGuideSave', d.key)) toast('Guide saved.'); };
+  const menu = e => { e.preventDefault(); e.stopPropagation(); set({ menu: { x: e.clientX, y: e.clientY, items: [{ t: 'Open the guide', ic: 'book', do: () => call('gameGuide', d.key) }, { t: 'Get this guide again', ic: 'refresh', off: busy, do: again }, { t: 'Save it as a file…', ic: 'down', do: save }] } }); };
+  return html`<section id="guide"><h3>Game guide</h3><div class="xrow guide" onContextMenu=${menu}><div class="xhead"><button class="xmain" onClick=${() => call('gameGuide', d.key)}><span class="xic"><${Icon} n="book" s=${18} /></span><span class="xname">Open the guide<small>${busy || me ? 'Getting more for it now…' : r && r.stage >= 2 ? `Saved for offline, ${size(r.size)}` : r && r.stage ? 'Saved. The walkthrough is still on its way' : 'Ready. More gets added when there’s internet'}</small></span></button>
+    ${(busy || me) && html`<span class="spin"></span>`}<button class="icon-btn" aria-label="Guide options" onClick=${e => { const b = e.currentTarget.getBoundingClientRect(); menu({ preventDefault() {}, stopPropagation() {}, clientX: b.right - 200, clientY: b.bottom + 4 }); }}><${Icon} n="more" s=${14} /></button></div></div>
+    <${Wiki} name=${d.wiki} />
+    <div class="gjump">${[['play', 'How to play'], ['controls', 'Controls'], ['cheats', 'Cheats'], ['fix', 'Fix a problem']].map(([id, t]) => html`<button onClick=${() => call('gameGuide', d.key, id)}>${t}</button>`)}</div></section>`;
 }
 
 // Big picture with the strip underneath, like a store page. Trailers sit at the front of the strip.
@@ -227,6 +248,7 @@ export function GamePage({ k }) {
     ${g.newer && html`<div class="note"><${Icon} n="refresh" /><span>GOG has version ${g.newer}. Your backup has ${ok ? ok.backupVersion : 'an older one'}. Run your GOG backup to fetch it.</span></div>`}
     ${ok && html`<div class="cols ${beside ? 'beside' : ''}" ref=${cols}>
 <aside class="col-b">
+      <${Guide} d=${ok} g=${g} />
       ${(groups.length > 0 || docs.length > 0) && html`<section id="extras"><h3>Extras</h3>${groups.map(([t, l]) => html`<div class="xgroup"><h4>${TYPES[t]}</h4>${l.map(x => html`<${ExtraRow} key=${k + x.name} gkey=${k} game=${g.title} x=${x} art=${g.art} />`)}</div>`)}
         ${docs.length > 0 && html`<div class="xgroup"><h4>In the game folder</h4><ul class="plainlist">${docs.slice(0, 10).map(t => html`<li><button onClick=${() => call('runTask', k, t.name)}><${Icon} n=${{ document: 'book', tool: 'gear', link: 'ext' }[t.kind]} s=${14} />${t.name}</button></li>`)}</ul></div>`}</section>`}
       <${Notes} d=${ok} />

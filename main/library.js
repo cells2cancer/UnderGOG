@@ -3,6 +3,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const { Remote } = require('./remote');
 const path = require('path');
+const guides = require('./guides');
 const { readJson, writeJson, exists, norm, pool, dirSize, safeName } = require('./util');
 const { scanRoot } = require('./scanner');
 const inno = require('./inno');
@@ -12,7 +13,7 @@ const series = require('./series');
 
 const DEFAULTS = {
   mode: null, roots: [], mine: [], server: null, libraries: ['C:\\GOG Games'], lang: 'English', closeToTray: true, startWithWindows: false,
-  autoSaveBackup: true, saveStore: '', shotDir: '', keys: { shot: 'F12', show: '', search: 'Ctrl+F', back: 'Alt+Left' }, coverSize: 148, sort: 'title', sortRev: false, notify: true, hideMissing: true, volume: 0.8,
+  autoSaveBackup: true, saveStore: '', shotDir: '', keys: { shot: 'F12', show: '', search: 'Ctrl+F', back: 'Alt+Left' }, coverSize: 148, sort: 'title', sortRev: false, notify: true, hideMissing: true, volume: 0.8, guides: true,
 };
 
 const dir0 = l => l.dir;
@@ -223,14 +224,19 @@ class Library {
       this.pics = { have: r.have, total: r.total, busy: false, games: this.games.filter(g => (meta.peek(g.key) || {}).complete).length, all: this.games.length }; this.emit('pics', this.pics);
       await sr;
     } catch {} finally { this.keeping = false; }
-    if (this.keepAgain) { this.keepAgain = false; this.keepOffline(); }
+    if (this.keepAgain) { this.keepAgain = false; return this.keepOffline(); }
+    this.keepGuides(this.games);
   }
 
   // Their own games aren't on the server, so details and pictures for those come from GOG's public pages.
   async keepOwn() {
     const own = this.games.filter(g => g.own); if (!own.length || this._own) return; this._own = true;
     try { await this.fetchAllMeta(false, own); this.push(); await meta.saveAll(own, () => {}); this.push(); } catch {} finally { this._own = false; }
+    this.keepGuides(own);
   }
+
+  // A guide for every game, made in the background. New games get theirs without anyone asking.
+  keepGuides(games) { if (this.settings.guides !== false) guides.run(games).catch(() => {}); }
 
   // With a server, everything it has already saved is copied from it. This computer never has to ask GOG.
   async mirror() {
@@ -244,6 +250,7 @@ class Library {
         const old = meta.peek(key); if (v.m && (!old || old.at !== v.m.at || old.v !== v.m.v)) await meta.adopt(key, v.m);
         for (const [n, size] of v.files) {
           if (!/^[\w.-]+$/.test(n)) continue;
+          if (n === 'guide.html' && (guides.row(key) || {}).local) continue;      // ours was made from the installed game and has more in it
           const f = path.join(meta.slot(key), n), s = await fsp.stat(f).catch(() => null);
           if (s && s.size === size) have++; else todo[/^(cover|icon)\./.test(n) ? 0 : /^(hero|logo|wide)\./.test(n) ? 1 : 2].push([key, n, size, f]);
         }
@@ -254,6 +261,9 @@ class Library {
       tell();
       await pool(list, 6, async ([key, n, size, f], i) => { if (bad > 6 || this.remote !== r) return; try { await r.save('/ug/asset', { k: key, f: n }, size, f); have++; bad = 0; } catch { bad++; } tell(); if (i % 60 === 0) this.push(); });
       tell(true); this.push();
+      const has = this.games.filter(g => g.remote && all[g.key] && all[g.key].files.some(f => f[0] === 'guide.html'));
+      const info = await r.json('/ug/info'), alone = this.games.filter(g => g.remote && (info.guides ? guides.special(g) : !has.includes(g)));   // an older server doesn't make guides, so this computer does
+      if (alone.length) this.keepGuides(alone);
     } catch {} finally { this.keeping = false; }
     if (this.keepAgain) { this.keepAgain = false; this.mirror(); }
   }
@@ -328,7 +338,7 @@ class Library {
       notes: s.notes || '', review: s.review || '', ratedAt: s.rating || s.review ? s.ratedAt || 0 : 0, launchArgs: s.launchArgs || '', defaultTask: s.defaultTask ?? null, skipAsk: !!s.skipAsk,
       extras: g.extras.map(({ name, title, size, type, want }) => ({ name, title, size, type, short: !!(want && want !== size) })),
       units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, parts: u.files.length, incomplete: u.incomplete, missing: u.missing, installed: this.unitInstalled(g, u) })),
-      version: i ? i.version : null, backupVersion: (g.installers.find(u => u.kind === 'base') || {}).version || null, language: i ? i.language : null, manual: !!(i && i.manual),
+      guide: guides.row(key), wiki: (guides.lookup().get(key) || {}).zim || null, version: i ? i.version : null, backupVersion: (g.installers.find(u => u.kind === 'base') || {}).version || null, language: i ? i.language : null, manual: !!(i && i.manual),
       saveDirs: s.saveDirs || [], customArt: s.art || {}, verify: s.verify || null, dos: m.dos, copyright: m.copyright || '',
     };
   }
