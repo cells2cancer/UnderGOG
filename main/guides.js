@@ -71,7 +71,7 @@ async function resolve(g) {
   if (g.id) try { const r = await net('https://www.pcgamingwiki.com/api/gog.php?page=' + encodeURIComponent(g.id), { headers: { 'User-Agent': UA } }); const m = /\/wiki\/([^?#]+)/.exec(r.url || ''); if (r.ok && m) out.pc = [decodeURIComponent(m[1]).replace(/_/g, ' ')]; } catch {}
   const j = await ask('wp', { action: 'query', redirects: 1, prop: 'pageprops', ppprop: 'wikibase-shortdesc', titles: [t, `${t} (video game)`].join('|') }).catch(() => null);
   const hit = ((j && j.query && j.query.pages) || []).filter(p => !p.missing && /video game/i.test((p.pageprops || {})['wikibase-shortdesc'] || ''))[0]; if (hit) out.wp = [hit.title];
-  const s = await ask('sw', { action: 'query', redirects: 1, titles: t }).catch(() => null), sp = s && s.query && s.query.pages[0]; if (sp && !sp.missing && norm(sp.title) === norm(t)) out.sw = [sp.title];
+  const s = await ask('sw', { action: 'query', redirects: 1, titles: t }).catch(() => null), sp = s && s.query && s.query.pages[0]; if (sp && !sp.missing && !sp.ns && norm(sp.title) === norm(t)) out.sw = [sp.title];
   return out;
 }
 
@@ -112,7 +112,8 @@ async function fromWp(title) {
 }
 // Every page of a StrategyWiki guide, in the order its own contents page gives.
 async function fromSw(root, have, keep) {
-  const rq = await ask('sw', { action: 'query', redirects: 1, titles: root }), rp = rq.query && rq.query.pages && rq.query.pages[0]; if (!rp || rp.missing) return { title: root, pages: [], done: true }; root = rp.title;
+  const rq = await ask('sw', { action: 'query', redirects: 1, titles: root }), rp = rq.query && rq.query.pages && rq.query.pages[0]; if (!rp || rp.missing || rp.ns) return { title: root, pages: [], done: true };   // a category is a list of games, not a guide
+  root = rp.title;
   const names = []; let more = {};
   for (let i = 0; i < 6; i++) { const j = await ask('sw', { action: 'query', list: 'allpages', apprefix: root + '/', aplimit: 500, apfilterredir: 'nonredirects', ...more }); if (!j.query) throw new Error('StrategyWiki isn’t answering.'); names.push(...j.query.allpages.map(p => p.title)); if (!j.continue) break; more = { apcontinue: j.continue.apcontinue }; }
   const toc = names.find(n => /\/Table of Contents$/i.test(n)), all = names.filter(n => n !== toc && !/\/(Table of Contents|Gallery\/.*|Header.*|Footer.*|Translations?)$/i.test(n)), label = {};
@@ -213,7 +214,7 @@ async function run(games) {
         const r = log[g.key], old = r && (r.v !== V || r.app !== own(g.key).length || (isDs(g) && !r.local && !!whereIs(g))), there = await exists(file(g.key));
         if (there && r && !old && (r.stage >= stage) && !(stage === 2 && r.miss && Date.now() - r.at > 864e5)) continue;
         if (stage && r && r.tried && Date.now() - r.tried < 3600e3) continue;
-        try { if (old && there && r.stage > stage) { await rewrite(g, r.stage); continue; } await make(g, stage); fails = 0; } catch (e) { if (e.quiet) break; trouble[g.key] = e.message; fails++; }
+        try { if (old && there && r.stage > stage) { await rewrite(g, r.stage); continue; } await make(g, stage); fails = 0; delete trouble[g.key]; } catch (e) { if (e.quiet) break; trouble[g.key] = e.message; fails++; }
       }
     }
   } finally { busy = false; now = null; tell(); }
@@ -225,7 +226,7 @@ async function refresh(g) {
 }
 const again_ = () => { for (const r of Object.values(log)) delete r.tried; };
 const halt = () => { stop = true; };
-const status = games => { const l = games.filter(g => !g.regId && g.backedUp !== false); return { total: l.length, ready: l.filter(g => (log[g.key] || {}).stage >= 2).length, busy, now: now && { title: now.title, step: now.step || '' }, size: l.reduce((n, g) => n + ((log[g.key] || {}).size || 0), 0) }; };
+const status = games => { const l = games.filter(g => !g.regId && g.backedUp !== false); return { total: l.length, ready: l.filter(g => (log[g.key] || {}).stage >= 2).length, busy, left: l.filter(g => !((log[g.key] || {}).stage >= 2)).slice(0, 6).map(g => ({ title: g.title, why: trouble[g.key] || null })), now: now && { title: now.title, step: now.step || '' }, size: l.reduce((n, g) => n + ((log[g.key] || {}).size || 0), 0) }; };
 const stamp = () => Object.values(log).reduce((n, r) => Math.max(n, r.at), 0);
 const special = g => isDs(g) && !!whereIs(g);
 module.exports = { special, init, retry: again_, rewrite, run, make, ensure, refresh, halt, status, row, file, stamp, lookup, SITES, _: { fromPc, fromWp, fromSw } };

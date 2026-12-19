@@ -29,6 +29,9 @@ function pick(data, own) {
   return null;
 }
 
+// This version works, so it never counts as broken. A second start while it is already running leaves its own mark behind, and that says nothing about the update.
+function settled(data) { const v = (global.__undergog || {}).version; if (v) for (const x of ['.starting', '.bad']) try { fs.rmSync(path.join(data, 'updates', v + x), { force: true }); } catch {} }
+
 class Updates {
   // get(url) answers like fetch. onChange is told whenever there is something new to show.
   constructor({ data, version, base, get, onChange, home }) { Object.assign(this, { root: path.join(data, 'updates'), version, base, get, onChange, home: home || HOME }); this.state = { at: 'none' }; }
@@ -60,4 +63,4 @@ class Updates {
     return this.state;
   }
 }
-module.exports = { Updates, pick, newer, PAGE, HOME };
+module.exports = { Updates, settled, pick, newer, PAGE, HOME };

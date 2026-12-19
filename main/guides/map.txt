@@ -114,7 +114,7 @@ the_falconeer | The Falconeer | The Falconeer
 the_ultimate_doom_game | Doom (1993 video game) | Doom (1993) | Doom
 thief_2_the_metal_age | Thief II | Thief II: The Metal Age
 thief_3 | Thief: Deadly Shadows | Thief: Deadly Shadows
-thief_definitive_edition | Thief (2014 video game) | Thief | Thief
+thief_definitive_edition | Thief (2014 video game) | Thief
 thief_gold | Thief: The Dark Project | Thief: The Dark Project | Thief: The Dark Project
 titanic_adventure_out_of_time | Titanic: Adventure Out of Time | Titanic: Adventure Out of Time
 tomb_raider_anniversary | Tomb Raider: Anniversary | Tomb Raider: Anniversary | Tomb Raider: Anniversary
@@ -124,7 +124,7 @@ torchlight_ii | Torchlight II | Torchlight II | Torchlight II
 total_annihilation_commander_pack | Total Annihilation | Total Annihilation | Total Annihilation
 total_annihilation_kingdoms | Total Annihilation: Kingdoms | Total Annihilation: Kingdoms | Total Annihilation: Kingdoms
 true_fear_forsaken_souls |  | True Fear: Forsaken Souls
-ultima_1 | Ultima I: The First Age of Darkness | Ultima I: The First Age of Darkness | Ultima,Ultima I: The First Age of Darkness
+ultima_1 | Ultima I: The First Age of Darkness | Ultima I: The First Age of Darkness | Ultima I: The First Age of Darkness
 ultima_2 | Ultima II: The Revenge of the Enchantress | Ultima II: The Revenge of the Enchantress | Ultima II: The Revenge of the Enchantress
 ultima_3 | Ultima III: Exodus | Ultima III: Exodus | Ultima III: Exodus
 ultima_iv_quest_of_the_avatar | Ultima IV: Quest of the Avatar | Ultima IV: Quest of the Avatar | Ultima IV: Quest of the Avatar

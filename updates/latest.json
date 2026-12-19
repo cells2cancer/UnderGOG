@@ -1,8 +1,8 @@
 {
-  "version": "2.3.0",
-  "file": "undergog-2.3.0.asar",
-  "size": 3348159,
-  "sha256": "010b441eb3362967b7f0b3da9ed72beab4fe15ca574ee8913a510e5c19566b01",
+  "version": "2.3.1",
+  "file": "undergog-2.3.1.asar",
+  "size": 3352393,
+  "sha256": "3d4f70903a094fb98c4fa8abc3dc106f7f8918bb4945ef4ecd4280c45381b989",
   "needs": "2.1.0",
   "setups": [
     {
@@ -17,9 +17,9 @@
     }
   ],
   "notes": [
-    "Fixed: wikis stopped with “Kiwix isn’t answering” right at the end",
-    "Reinstall without internet: the server keeps one folder with both installers, every guide, picture and wiki",
-    "Fixed: closing a section in the game list hid everything",
-    "One button to download all the wikis"
+    "Fixed: an update could undo itself when the app was opened twice",
+    "Look for new games now says what it found, and offers to run your GOG backup",
+    "Fixed: two guides could never finish",
+    "Guides that miss a part are named, with the reason"
   ]
 }

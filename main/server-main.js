@@ -8,7 +8,8 @@ const os = require('os');
 const crypto = require('crypto');
 
 if (process.env.UC_DATA) app.setPath('userData', process.env.UC_DATA);
-if (!app.requestSingleInstanceLock()) app.quit(); else boot();
+const { settled } = require('./updates');
+if (!app.requestSingleInstanceLock()) { settled(app.getPath('userData')); app.quit(); } else { app.on('second-instance', () => setTimeout(() => settled(app.getPath('userData')), 4000)); boot(); }
 
 function boot() {
   app.setAppUserModelId('app.undergog.server');
@@ -49,6 +50,12 @@ function boot() {
   }
   async function findBat() { const r = lib.settings.roots[0]; lib.bat = null; if (r) { const l = (await fsp.readdir(r).catch(() => [])).filter(f => /\.(bat|cmd)$/i.test(f)); if (l.length === 1) lib.bat = path.join(r, l[0]); } push(); }
 
+  // The same as double-clicking it: its own window, started from its own folder.
+  async function runBat(f) {
+    const name = path.basename(f); if (!U.isWin || /[%"&^!]/.test(name)) { const e = await shell.openPath(f); if (e) throw new Error(e); return; }
+    await new Promise((ok, no) => { const p = require('child_process').spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"start "UnderGOG backup" /D "${path.dirname(f)}" cmd.exe /c "${name}""`], { cwd: path.dirname(f), windowsVerbatimArguments: true, windowsHide: true, stdio: 'ignore' }); p.on('error', no); p.on('exit', c => (c ? no(new Error('Windows couldn’t start your backup file.')) : ok())); });
+  }
+
   // Watches the backup folder, and reads it again once things have been quiet for a moment.
   let eyes = [], calm = null, since = 0;
   async function watch() {
@@ -73,9 +80,9 @@ function boot() {
   const api = {
     state: async () => view(),
     setFolder: async () => { const r = await dialog.showOpenDialog(w, { title: 'Pick your GOG backup folder', properties: ['openDirectory'] }); if (r.canceled) return; await (lib.scanning || 0); await lib.setSettings({ roots: [r.filePaths[0]] }); lib.games = []; await findBat(); watch(); lib.scan(); },
-    rescan: () => { lib.scan(); },
+    rescan: async () => { const had = new Set(lib.games.filter(g => g.backedUp).map(g => g.key)); if (lib.scanning) await lib.scanning; await findBat(); await lib.scan(); if (lib.offline.length) throw new Error('That folder can’t be opened right now.'); return { fresh: lib.games.filter(g => g.backedUp && !had.has(g.key)).length, games: lib.games.filter(g => g.backedUp).length }; },
     openFolder: async () => { const e = await shell.openPath(lib.settings.roots[0]); if (e) throw new Error('Windows could not open that folder.'); },
-    runBackup: async () => { if (!lib.bat) throw new Error('There is no backup file to run in that folder.'); const e = await shell.openPath(lib.bat); if (e) throw new Error(e); },
+    runBackup: async () => { if (!lib.bat) throw new Error('There is no backup file to run in that folder.'); await runBat(lib.bat); },
     checkBackup: () => { jobs.add({ type: 'checkbackup', key: '*', title: 'Whole backup' }); },
     job: (op, id) => { if (['pause', 'resume', 'cancel'].includes(op)) return jobs[op](id); },
     newCode: async () => { cfg.code = makeCode(); await save(); push(); },

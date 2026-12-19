@@ -22,7 +22,9 @@ if (elevated) {
 
 function boot() {
   if (process.env.UC_DATA) app.setPath('userData', process.env.UC_DATA);
-  if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+  const { settled } = require('./updates');
+  if (!app.requestSingleInstanceLock()) { settled(app.getPath('userData')); app.quit(); return; }
+  app.on('second-instance', () => setTimeout(() => settled(app.getPath('userData')), 4000));
   app.setAppUserModelId('app.undercroft.library');
   protocol.registerSchemesAsPrivileged([{ scheme: 'uc', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
@@ -301,7 +303,10 @@ function boot() {
       pics.sort((a, b) => b.name.localeCompare(a.name));
       return { ...lib.profile(), shots: pics.slice(0, 24), shotCount: pics.length };
     },
-    rescan: () => { lib.scan(); },
+    rescan: async () => {
+      const before = new Set(lib.games.filter(g => g.backedUp).map(g => g.key)); if (lib.scanning) await lib.scanning; await lib.scan(); if (lib.offline.length) return toast(lib.settings.mode === 'server' ? 'Can’t reach the server right now. Check that UnderGOG Server is running.' : 'Can’t reach the backup right now. Check that the other computer is on.', 'bad');
+      if (!lib.games.some(g => g.backedUp && !before.has(g.key))) toast(lib.settings.mode === 'server' ? 'Nothing new on your server. A game you just bought shows up after the GOG backup has run there.' : 'Nothing new. A game you just bought shows up after your GOG backup has run.');
+    },
     // ---- server ----
     servers: () => net2.discover(hints()),
     connectServer: async (address, code) => {
