@@ -3,7 +3,7 @@
 const fsp = require('fs').promises;
 const path = require('path');
 const { spawn } = require('child_process');
-const { readJson, exists, inside, walk } = require('./util');
+const { readJson, exists, inside, walk, find } = require('./util');
 const win = require('./win');
 
 async function info(inst) {
@@ -21,13 +21,13 @@ async function tasks(inst) {
     for (const t of j.playTasks || []) {
       if (t.isHidden) continue;
       if (t.type === 'URLTask') { if (/^https?:\/\//i.test(t.link || '')) out.push({ name: t.name || t.link, kind: 'link', url: t.link }); continue; }
-      const file = path.join(inst.path, String(t.path || '').replace(/[\\/]+/g, path.sep));
+      const file = await find(inst.path, String(t.path || '').replace(/[\\/]+/g, path.sep));
       if (!t.path || !inside(inst.path, file) || !(await exists(file))) continue;
       const k = file.toLowerCase() + '|' + (t.arguments || '');
       if (seen.has(k)) continue;
       seen.add(k);
       const doc = !/\.(exe|bat|cmd|lnk|com)$/i.test(file);
-      out.push({ name: t.name || path.basename(file), kind: doc ? 'document' : t.category === 'game' || t.isPrimary ? 'game' : 'tool', primary: !!t.isPrimary, file, args: t.arguments || '', cwd: t.workingDir ? path.join(inst.path, t.workingDir.replace(/[\\/]+/g, path.sep)) : path.dirname(file) });
+      out.push({ name: t.name || path.basename(file), kind: doc ? 'document' : t.category === 'game' || t.isPrimary ? 'game' : 'tool', primary: !!t.isPrimary, file, args: t.arguments || '', cwd: t.workingDir ? await find(inst.path, t.workingDir.replace(/[\\/]+/g, path.sep)) : path.dirname(file) });
     }
   }
   if (!out.some(t => t.file && t.kind !== 'document') && inst.exe && (await exists(inst.exe))) out.unshift({ name: path.basename(inst.exe, '.exe'), kind: 'game', primary: true, file: inst.exe, args: inst.args || '', cwd: inst.workingDir || path.dirname(inst.exe) });
@@ -39,7 +39,7 @@ async function play(inst, task, extraArgs, { onEnd, onStart }) {
   const args = [task.args, extraArgs].filter(Boolean).join(' ');
   const t0 = Date.now();
   let child = null, childAlive = false, ended = false, seenAny = false, quiet = 0, pids = [];
-  if (win.wine) child = spawn('wine', [win.toWin(task.file), ...win.splitArgs(args)], { ...win.wine, detached: true, stdio: 'ignore' });
+  if (win.wine) child = spawn(win.bin(), [...win.starts(task.file), ...win.splitArgs(args)], { ...win.wine, cwd: (await exists(task.cwd)) ? task.cwd : inst.path, detached: true, stdio: 'ignore' });
   else {
     try {
       child = await new Promise((res, rej) => {
@@ -50,7 +50,7 @@ async function play(inst, task, extraArgs, { onEnd, onStart }) {
       });
     } catch { child = null; await win.shellStart(task.file, args, task.cwd); }
   }
-  if (child) { childAlive = true; child.unref(); child.on('exit', () => { childAlive = false; if (win.wine) end(); }); child.on('error', () => { childAlive = false; }); }
+  if (child) { childAlive = true; child.unref(); child.on('exit', () => { childAlive = false; }); child.on('error', () => { childAlive = false; }); }
   const names = [];
   for await (const f of walk(inst.path)) { if (/\.exe$/i.test(f)) names.push(path.basename(f).slice(0, -4)); if (names.length > 60) break; }
   // Many games start through a small launcher that closes itself, so the whole folder is watched.

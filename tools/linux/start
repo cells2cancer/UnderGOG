@@ -1,0 +1,8 @@
+#!/bin/sh
+# Starts UnderGOG with the options this computer needs.
+D=$(dirname "$(readlink -f "$0")"); B=@BIN@; O=""
+if [ "$1" = "--status" ]; then cat "${XDG_CONFIG_HOME:-$HOME/.config}/@DATA@/status.txt" 2>/dev/null || echo "It isn't running yet."; exit 0; fi
+if [ "$(id -u)" = 0 ] || ! unshare -Ur true 2>/dev/null; then O="--no-sandbox"; fi
+if [ -n "$DISPLAY" ]; then O="$O --ozone-platform=x11"
+elif [ -z "$WAYLAND_DISPLAY" ]; then O="$O --ozone-platform=headless --disable-gpu --log-level=3"; fi
+exec "$D/$B" $O "$@"

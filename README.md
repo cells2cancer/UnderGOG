@@ -6,14 +6,27 @@
 
 ## Download
 
-| | For | |
-| --- | --- | --- |
-| **UnderGOG** | Everyone who wants to play | [**Download the app**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Setup.exe) |
-| **UnderGOG Server** | The one computer that holds the games | [**Download the server**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Server-Setup.exe) |
+| | For | Windows | Linux |
+| --- | --- | --- | --- |
+| **UnderGOG** | Everyone who wants to play | [**Download the app**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Setup.exe) | [**Download the app**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Linux.run) |
+| **UnderGOG Server** | The one computer that holds the games | [**Download the server**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Server-Setup.exe) | [**Download the server**](https://github.com/cells2cancer/UnderGOG/raw/main/downloads/UnderGOG-Server-Linux.run) |
 
-Windows 10 or later. Windows may say it protected your PC, because the app has no paid certificate. Click **More info**, then **Run anyway**.
+**Windows 10 or later.** Windows may say it protected your PC, because the app has no paid certificate. Click **More info**, then **Run anyway**.
 
-1. Open **UnderGOG-Setup.exe**.
+**Linux, 64-bit Intel or AMD.** Open a terminal in your Downloads folder and run one of these. No password is needed.
+
+```
+bash UnderGOG-Linux.run
+bash UnderGOG-Server-Linux.run
+```
+
+- The Windows games in your backup run through [Wine](https://www.winehq.org). If it's missing, UnderGOG shows the command that installs it.
+- The server also works on a computer with no screen. It starts by itself and prints the connect code. `undergog-server --status` shows it again, and `undergog-server --folder=/path/to/GOG-Backup` picks the backup.
+- To remove either one, add `--uninstall` to the same command.
+
+Then, on either system:
+
+1. Open **UnderGOG**.
 2. Choose **Connect to a server** and type the six numbers from the server window. Or choose **Use a folder** if the backup is on this computer.
 3. Pick a game, press **Install**, then **Play**.
 

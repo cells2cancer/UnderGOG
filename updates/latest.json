@@ -1,10 +1,20 @@
 {
-  "version": "2.3.1",
-  "file": "undergog-2.3.1.asar",
-  "size": 3352393,
-  "sha256": "3d4f70903a094fb98c4fa8abc3dc106f7f8918bb4945ef4ecd4280c45381b989",
+  "version": "2.4.0",
+  "file": "undergog-2.4.0.asar",
+  "size": 3367802,
+  "sha256": "1a80c0c930791d9a11c2edeac08066f70dec07234d67a14637676229809b88ec",
   "needs": "2.1.0",
   "setups": [
+    {
+      "file": "UnderGOG-Linux.run",
+      "size": 89644106,
+      "sha256": "697dc2be7718a31a2861f2696de1cdf6d0eb9f2b3ad25b731fea6ddafccb8a72"
+    },
+    {
+      "file": "UnderGOG-Server-Linux.run",
+      "size": 89637833,
+      "sha256": "eec2600f9e8f3d89208a46ab8dfb9fc6bc44459f56065e8087e284d8c4b964ff"
+    },
     {
       "file": "UnderGOG-Server-Setup.exe",
       "size": 104191066,
@@ -17,9 +27,8 @@
     }
   ],
   "notes": [
-    "Fixed: an update could undo itself when the app was opened twice",
-    "Look for new games now says what it found, and offers to run your GOG backup",
-    "Fixed: two guides could never finish",
-    "Guides that miss a part are named, with the reason"
+    "A Linux version of the app and the server",
+    "Filters look like buttons, and you can filter by system: Windows, Mac or Linux",
+    "Saved game details show up right away while new ones are being fetched"
   ]
 }

@@ -84,7 +84,7 @@ async function load(key) {
 }
 const peek = key => mem.get(key) || null;
 // Details are looked at again every week so new versions on GOG get noticed. Artwork already saved is kept.
-const fresh = m => !!(m && m.v === 2 && m.complete && Date.now() - m.at < 7 * 864e5);
+const fresh = m => !!(m && m.v === 2 && m.complete && m.os && Date.now() - m.at < 7 * 864e5);
 
 async function findId(title) {
   const j = await getJson('https://catalog.gog.com/v1/catalog?limit=10&locale=en-US&countryCode=US&currencyCode=USD&productType=in:game,pack&query=like:' + encodeURIComponent(title));
@@ -130,6 +130,9 @@ async function fetchMeta(game, { force = false, altId = null } = {}) {
   m.sizeMB = (v2 && v2.size) || null;
   m.dos = !!(v2 && v2.isUsingDosBox);
   m.copyright = (v2 && v2.copyrights) || '';
+  // Which systems GOG sells it for. Unknown when GOG didn't answer, so it gets asked again, but not forever.
+  const sys = (E.supportedOperatingSystems || []).map(o => o.operatingSystem && o.operatingSystem.name).filter(Boolean), can = (p && p.content_system_compatibility) || {};
+  m.os = v2 || p ? ['windows', 'osx', 'linux'].filter(x => (sys.length ? sys.includes(x) : can[x])) : (old && old.os) || (old && old.osAsked ? [] : undefined); m.osAsked = true;
   const win = (E.supportedOperatingSystems || []).find(o => o.operatingSystem && o.operatingSystem.name === 'windows');
   m.requirements = win ? (win.systemRequirements || []).map(r => ({ type: r.type, rows: (r.requirements || []).map(x => [x.name, x.description]) })) : [];
   m.links = { store: href('store') || (p && p.links && p.links.product_card) || null, forum: href('forum') || (p && p.links && p.links.forum) || null, support: href('support') || null };

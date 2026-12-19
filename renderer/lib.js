@@ -3,7 +3,7 @@ import DOMPurify from './vendor/purify.js';
 export { html, render, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect };
 
 // ---- tiny shared store ----
-const S = { games: [], jobs: [], settings: {}, collections: [], offline: [], warnings: [], toasts: [], page: { name: 'library' }, history: [], modal: null, menu: null, scan: null, player: null, filter: { q: '', show: 'all', type: '', kind: [], play: [], feat: [], src: [], done: '' }, panel: false, unpack: {}, ready: false };
+const S = { games: [], jobs: [], settings: {}, collections: [], offline: [], warnings: [], toasts: [], page: { name: 'library' }, history: [], modal: null, menu: null, scan: null, player: null, filter: { q: '', show: 'all', type: '', kind: [], play: [], feat: [], os: [], src: [], done: '' }, panel: false, unpack: {}, ready: false };
 const subs = new Set();
 export const store = S;
 export function set(patch) { Object.assign(S, typeof patch === 'function' ? patch(S) : patch); subs.forEach(f => f()); }
@@ -111,8 +111,9 @@ const KINDS = [['Action', /^(action|hack and slash|beat 'em up|fighting)/i], ['A
 const PLAY = [['Single player', /single/i], ['Co-op', /co.?op/i], ['Multiplayer', /multi|pvp|online/i]];
 const FEAT = [['Controller support', /controller|gamepad/i], ['VR', /^vr/i]];
 const match = (list, words) => list.filter(([, re]) => words.some(w => re.test(w))).map(x => x[0]);
-export const sortOf = g => ({ kinds: match(KINDS, [g.genre, ...g.genres, ...g.tags].filter(Boolean)), plays: match(PLAY, [...g.feats, ...g.tags]), gfeats: match(FEAT, g.feats), srcs: [g.own ? 'My own GOG account' : 'The server'] });
-export const FILTERS = { kind: ['Type of game', KINDS.map(x => x[0]), 'kinds'], play: ['Players', PLAY.map(x => x[0]), 'plays'], feat: ['Features', FEAT.map(x => x[0]), 'gfeats'], src: ['Comes from', ['The server', 'My own GOG account'], 'srcs'] };
+export const OS = { windows: 'Windows', osx: 'Mac', linux: 'Linux' };
+export const sortOf = g => ({ kinds: match(KINDS, [g.genre, ...g.genres, ...g.tags].filter(Boolean)), plays: match(PLAY, [...g.feats, ...g.tags]), gfeats: match(FEAT, g.feats), oses: (g.os || []).map(x => OS[x]), srcs: [g.own ? 'My own GOG account' : 'The server'] });
+export const FILTERS = { kind: ['Type of game', KINDS.map(x => x[0]), 'kinds'], play: ['Players', PLAY.map(x => x[0]), 'plays'], feat: ['Features', FEAT.map(x => x[0]), 'gfeats'], os: ['System', Object.values(OS), 'oses'], src: ['Comes from', ['The server', 'My own GOG account'], 'srcs'] };
 
 // Five stars. Picking the same star again clears it.
 export function Stars({ n, set: pick, size: z = 18 }) {
@@ -158,7 +159,7 @@ export function Keep({ k, server, H = 'h3' }) {
   if (!k) return null;
   return html`<section><${H}>If you ever have to reinstall<//><p>${server ? 'One folder holds everything UnderGOG needs: both installers, every guide, picture and wiki, and your settings. With it you can reinstall with no internet.' : 'Save everything UnderGOG needs in one folder, like on a USB stick: the installers, guides, pictures, wikis, play time, ratings and notes. With it you can reinstall with no internet.'}</p>
     ${k.dir && html`<p class="sel">${k.dir}</p>`}${k.busy ? html`<${Bar} b=${k.busy} />` : k.dir && html`<p class="dim">${!k.on ? 'Turned off.' : k.at ? `Saved ${agoIn(k.at)}, ${size(k.size)}${k.setups ? `, with both installers` : ''}.` : 'It gets saved in a few minutes.'}</p>`}
-    ${k.error && !k.busy && html`<p class="warn-t">${k.error}</p>`}${k.sameDrive && html`<p class="warn-t">This is on the same drive as Windows. If that drive dies or gets wiped, this goes too. Another drive is safer.</p>`}
+    ${k.error && !k.busy && html`<p class="warn-t">${k.error}</p>`}${k.sameDrive && html`<p class="warn-t">This is on the same drive as the system. If that drive dies or gets wiped, this goes too. Another drive is safer.</p>`}
     <div class="row">${k.dir ? html`<button class="btn" disabled=${!!k.busy || !k.on} onClick=${() => call('keepNow')}>Save now</button><button class="btn" onClick=${() => call('keepOpen')}>Open folder</button><button class="btn" onClick=${() => call('keepPick')}>Keep it somewhere else…</button>` : html`<button class="btn" onClick=${() => call('keepPick')}>Pick where to save it…</button>`}<button class="btn" disabled=${!!k.busy} onClick=${() => call('keepBackFrom')}>Put back from a folder…</button></div>
     ${k.dir && html`<${Toggle} on=${k.on} set=${v => call('keepOn', v)} label="Keep this folder up to date" />`}</section>`;
 }

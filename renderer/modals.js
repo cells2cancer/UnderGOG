@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, useStore, set, call, gameOf, jobOf, size, date, plural, Icon, Img, Toggle, Modal, toast, confirm } from './lib.js';
+import { html, store, useState, useEffect, useRef, useStore, set, call, gameOf, jobOf, size, date, plural, Icon, Img, Toggle, Modal, toast, confirm } from './lib.js';
 import { play, uninstall } from './game.js';
 import { hush } from './player.js';
 import { Confirm } from './confirm.js';
@@ -58,7 +58,7 @@ function Install({ m }) {
       <button class="link" onClick=${async () => { const d = await call('pickFolder', 'Pick a folder for your games'); if (!d) return; await call('set', { libraries: [...new Set([...p.libs.map(x => x.dir), d])] }); const r = await call('plan', m.key); if (r) { setP(r); setLib(d); } }}>Add another location…</button></fieldset>`}
     ${tight && html`<p class="warn-t">There isn't enough room there. Installing needs about ${size(dl + is)} free for a moment, then ${size(is)}.</p>`}
     ${!p.path && html`<${Toggle} on=${sc} set=${setSc} label="Desktop shortcut" />`}
-    ${adv ? html`<${Toggle} on=${sm} set=${setSm} label="Start menu folder" /><${Toggle} on=${hand} set=${setHand} label="Show GOG's own installer window" note="Use this if the quiet install gives you trouble." />` : html`<button class="link" onClick=${() => setAdv(true)}>More options</button>`}<//>`;
+    ${adv ? html`${!store.linux && html`<${Toggle} on=${sm} set=${setSm} label="Start menu folder" />`}<${Toggle} on=${hand} set=${setHand} label="Show GOG's own installer window" note="Use this if the quiet install gives you trouble." />` : html`<button class="link" onClick=${() => setAdv(true)}>More options</button>`}<//>`;
 }
 
 // ---------- viewers ----------

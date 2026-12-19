@@ -4,7 +4,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { Control, Cancelled, readJson, writeJson, exists, freeSpace, hashFile, sleep, pool, inside, isWin } = require('./util');
+const { Control, Cancelled, readJson, writeJson, exists, freeSpace, hashFile, sleep, pool, inside, isWin, OSN, find } = require('./util');
 const inno = require('./inno');
 const win = require('./win');
 
@@ -65,7 +65,7 @@ class Jobs {
   explain(e) {
     if (e.code === 'ENOSPC') return 'There is not enough room on that drive.';
     if (['ENOENT', 'ENETUNREACH', 'EHOSTUNREACH', 'UNKNOWN', 'EIO', 'ENOTCONN', 'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ENOTFOUND', 'ENETDOWN'].includes(e.code)) return this.lib.remote ? 'Lost the connection to the server. Check that UnderGOG Server is running, then press Retry.' : 'Lost the connection to the backup. Check that the other computer is on, then press Retry.';
-    if (e.code === 'EPERM' || e.code === 'EACCES') return `Windows would not allow access to ${e.path || 'a file'}.`;
+    if (e.code === 'EPERM' || e.code === 'EACCES') return `${OSN} would not allow access to ${e.path || 'a file'}.`;
     return e.message || String(e);
   }
   pause(id) { const j = this.find(id); if (!j) return; if (j.state === 'queued') j.state = 'paused'; else if (j.state === 'active' && j.phase === 'copy') { j.wasPaused = true; j.state = 'paused'; j.ctl.cancel(); } else if (j.state === 'active' && j.lane === 'check') { j.ctl.pause(); j.state = 'paused'; } this.save(); this.push(true); }
@@ -180,7 +180,7 @@ class Jobs {
 
   async absentNow(g, inst) {
     const out = [];
-    for (const { list } of await this.expected(g, inst)) await pool(list, 16, async f => { if (!(await exists(path.join(inst.path, f.p)))) out.push(f.p); });
+    for (const { list } of await this.expected(g, inst)) await pool(list, 16, async f => { if (!(await exists(await find(inst.path, f.p)))) out.push(f.p); });
     return out;
   }
   // What should be on disk: the contents of every setup file that has been installed.
@@ -212,7 +212,7 @@ class Jobs {
     const missing = [], changed = [], settings = [];
     await pool(files, 3, async f => {
       await j.ctl.gate(); j.ctl.check();
-      const p = path.join(inst.path, f.p), st = await fsp.stat(p).catch(() => null);
+      const p = await find(inst.path, f.p), st = await fsp.stat(p).catch(() => null);
       if (!inside(inst.path, p)) return;
       if (!st) { missing.push(f.p); j.done += f.s; return; }
       let ok = st.size === f.s;
@@ -250,7 +250,7 @@ class Jobs {
     const dlc = this.lib.reg.filter(r => r.id !== inst.id && (r.dependsOn === inst.id || ids.has(r.id)) && r.path.toLowerCase() === inst.path.toLowerCase());
     const steps = [];
     for (const r of [...dlc, inst]) { const f = r.uninstall || path.join(r.path, 'unins000.exe'); if (await exists(f) && !steps.some(s => s.file === f)) steps.push({ file: f, args: '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }); }
-    if (!steps.length) throw new Error('This game has no uninstaller. Remove it from Windows Settings > Apps instead.');
+    if (!steps.length) throw new Error('This game has no uninstaller. Delete its folder instead.');
     const codes = await this.hooks.runSetups(steps);
     if (codes.includes(1223)) throw Object.assign(new Error(INNO_EXIT[1223]), { hint: 'retry' });
     // Inno's uninstaller hands over to a copy of itself, so wait for the files to actually go.

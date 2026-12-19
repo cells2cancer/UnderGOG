@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useLayoutEffect, useMemo, useRef, useStore, cleanHtml, store, set, call, go, openGame, gameOf, jobOf, size, hours, ago, date, eta, pct, plural, phase, TYPES, TYPE_ICON, Rich, Icon, Img, Toggle, Modal, toast, confirm, Stars } from './lib.js';
+import { html, useState, useEffect, useLayoutEffect, useMemo, useRef, useStore, cleanHtml, store, set, call, go, openGame, gameOf, jobOf, size, hours, ago, date, eta, pct, plural, phase, TYPES, TYPE_ICON, Rich, Icon, Img, Toggle, Modal, toast, confirm, Stars, OS } from './lib.js';
 import { playAlbum } from './player.js';
 
 // ---------- actions shared by buttons and right-click menus ----------
@@ -238,7 +238,7 @@ export function GamePage({ k }) {
   if (!g) return html`<div class="empty"><h2>That game isn't in your library any more</h2></div>`;
   const j = jobOf(k), ok = d && d.key === k ? d : null, dlc = ok ? ok.units.filter(u => u.kind === 'dlc') : [], serials = ok ? Object.entries(ok.serials) : [];
   const groups = ok ? Object.keys(TYPES).map(t => [t, ok.extras.filter(x => x.type === t)]).filter(x => x[1].length) : [];
-  const facts = ok ? [['Developer', ok.developers.join(', ')], ['Publisher', ok.publishers.join(', ')], ['Released', date(ok.release)], ['Series', (ok.series || []).join(', ')], ['Genre', (ok.genres.length ? ok.genres : [ok.genre]).filter(Boolean).join(', ')], ['Features', ok.features.join(', ')], ['Critics', ok.score ? ok.score + ' / 100' : ''], ['Backup version', ok.backupVersion], ['Installed version', ok.version], ['Backup size', size(ok.size)]].filter(x => x[1]) : [];
+  const facts = ok ? [['Developer', ok.developers.join(', ')], ['Publisher', ok.publishers.join(', ')], ['Released', date(ok.release)], ['Series', (ok.series || []).join(', ')], ['Genre', (ok.genres.length ? ok.genres : [ok.genre]).filter(Boolean).join(', ')], ['Runs on', (g.os || []).map(x => OS[x]).join(', ')], ['Features', ok.features.join(', ')], ['Critics', ok.score ? ok.score + ' / 100' : ''], ['Backup version', ok.backupVersion], ['Installed version', ok.version], ['Backup size', size(ok.size)]].filter(x => x[1]) : [];
   return html`<div class="game" key=${k}>
     <div class="hero ${g.art.hero ? '' : 'plain'}" onContextMenu=${e => gameMenu(e, g)}><${Img} key=${g.art.hero} cls="hero-img" src=${g.art.hero} /><div class="hero-fade"></div>
       <${Img} key=${g.art.logo} cls="hero-logo" src=${g.art.logo} alt=${g.title} fallback=${html`<h1 class="hero-title">${g.title}</h1>`} /></div>

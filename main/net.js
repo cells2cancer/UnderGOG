@@ -47,4 +47,4 @@ function find(ms = 1800) {
 }
 // This computer's addresses as the rest of the house sees them, the likeliest first. Empty when it isn't on a network.
 const addresses = () => nets().filter((n, i, l) => !n.virtual || l.every(x => x.virtual)).map(n => n.ip).filter(ip => !ip.startsWith('169.254.'));
-module.exports = { addresses, PORT, atHome, bare, myAddress, nets, answer, find };
+module.exports = { addresses, PORT, FIND, atHome, bare, myAddress, nets, answer, find };

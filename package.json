@@ -1,7 +1,7 @@
 {
   "name": "undergog",
   "productName": "UnderGOG",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "A Steam-style library for your own GOG backup",
   "author": "UnderGOG",
   "main": "main/boot.js",

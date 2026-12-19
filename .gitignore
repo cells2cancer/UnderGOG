@@ -3,3 +3,4 @@ dist/
 dist-server/
 __pycache__/
 *.log
+dist-linux/

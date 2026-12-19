@@ -2,12 +2,19 @@
 // Everything that talks to Windows itself: registry, admin prompts, process watching.
 const { spawn, execFile } = require('child_process');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const { isWin } = require('./util');
+const linux = require('./linux');
 
-// Test hook: the same code can be driven through Wine on a Linux build machine.
-const wine = !isWin && process.env.UC_WINE ? { env: { HOME: '/root', PATH: '/usr/bin:/bin', WINEPREFIX: process.env.UC_WINE, WINEDEBUG: '-all', DISPLAY: process.env.DISPLAY || '' } } : null;
+// On Linux, Windows games live in Wine, in a place of their own so nothing else on the computer is touched.
+let prefix = process.env.UC_WINE || null;
+const wine = isWin ? null : process.env.UC_WINE ? { env: { HOME: '/root', PATH: '/usr/bin:/bin', WINEPREFIX: process.env.UC_WINE, WINEDEBUG: '-all', DISPLAY: process.env.DISPLAY || '' } } : { env: { ...process.env, WINEDEBUG: '-all', WINEDLLOVERRIDES: 'winemenubuilder.exe=d' } };
+function setup(data) { if (wine && !process.env.UC_WINE) { prefix = path.join(data, 'wine'); wine.env.WINEPREFIX = prefix; } }
+const bin = part => { const b = linux.wine(); if (!b) throw linux.needWine(part); return b; };
+const ready = () => !!prefix && fs.existsSync(path.join(prefix, 'system.reg'));
 const toWin = p => (wine ? 'Z:' + p.replace(/\//g, '\\') : p);
-const fromWin = p => (wine ? p.replace(/^Z:/i, '').replace(/^C:/i, process.env.UC_WINE + '/drive_c').replace(/\\/g, '/') : p);
+const fromWin = p => (wine ? p.replace(/^Z:/i, '').replace(/^C:/i, prefix + '/drive_c').replace(/\\/g, '/') : p);
 
 function run(file, args, opts = {}) {
   return new Promise(resolve => {
@@ -32,7 +39,10 @@ function parseReg(out) {
 }
 
 async function regQuery(key) {
-  if (wine) return parseReg((await run('wine', ['reg', 'query', key, '/s'], { ...wine, timeout: 8000, killSignal: 'SIGKILL' })).stdout);
+  if (wine) {
+    if (!ready() || !linux.wine()) return [];
+    const r = await run(bin(), ['reg', 'query', key, '/s'], { ...wine, timeout: 30000, killSignal: 'SIGKILL' }); if (r.err && r.err.killed) throw new Error('Wine took too long to list installed games.'); return parseReg(r.stdout);
+  }
   if (!isWin) return [];
   const sys = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
   const r = await run(path.join(sys, 'cmd.exe'), ['/d', '/s', '/c', `"chcp 65001>nul & reg query "${key}" /s"`], { windowsVerbatimArguments: true, timeout: 20000 });
@@ -59,7 +69,7 @@ async function installedGames() {
 
 // Starts a program with the normal Windows "do you want to allow this" prompt and waits for it.
 async function runAsAdmin(file, args, { wait = true } = {}) {
-  if (wine) return (await run('wine', [toWin(file), ...splitArgs(args)], { ...wine })).code;
+  if (wine) { const fresh = !ready(); if (fresh) await fs.promises.mkdir(prefix, { recursive: true }); const r = await run(bin(), [toWin(file), ...splitArgs(args)], { ...wine }); if (r.code && /wine32 is missing|wine32:i386|Bad EXE format|could not load kernel32/i.test(r.stderr)) throw linux.needWine(true); return r.code; }
   if (!isWin) throw new Error('Only available on Windows');
   const script = `
 $ErrorActionPreference='Stop'
@@ -92,7 +102,7 @@ function splitArgs(s) {
 
 // Reports, every few seconds, the ids of processes whose program lives in the game's folder.
 function watchFolder(dir, exeNames, onTick) {
-  if (!isWin) return { stop() {} };
+  if (!isWin) { const tick = async () => { const l = await linux.inFolder(dir); if (!off) onTick(l); }; let off = false; const t = setInterval(() => tick().catch(() => {}), 4000); return { stop() { off = true; clearInterval(t); } }; }
   const script = `
 $d=$env:UC_DIR.TrimEnd('\\')+'\\'; $n=@($env:UC_NAMES -split '\\|' | ?{$_})
 while($true){
@@ -112,8 +122,12 @@ while($true){
 }
 
 async function closeProcesses(pids, force) {
-  if (!isWin || !pids.length) return;
+  if (!pids.length) return;
+  if (!isWin) { for (const p of pids) try { process.kill(p, force ? 'SIGKILL' : 'SIGTERM'); } catch {} return; }
   await run('taskkill', [...pids.flatMap(p => ['/PID', String(p)]), '/T', ...(force ? ['/F'] : [])]);
 }
 
-module.exports = { run, installedGames, runAsAdmin, shellStart, splitArgs, watchFolder, closeProcesses, toWin, wine, parseReg };
+// Where Windows programs keep their settings and saves.
+function homes() { if (isWin) return []; const u = path.join(prefix || '', 'drive_c', 'users'); try { return fs.readdirSync(u).filter(n => n !== 'Public').map(n => path.join(u, n)); } catch { return []; } }
+const starts = f => (/\.(bat|cmd)$/i.test(f) ? ['cmd', '/c', toWin(f)] : /\.lnk$/i.test(f) ? ['start', '/wait', toWin(f)] : [toWin(f)]);
+module.exports = { setup, bin, homes, starts, run, installedGames, runAsAdmin, shellStart, splitArgs, watchFolder, closeProcesses, toWin, wine, parseReg };

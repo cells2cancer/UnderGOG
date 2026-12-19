@@ -12,7 +12,7 @@ const win = require('./win');
 const series = require('./series');
 
 const DEFAULTS = {
-  mode: null, roots: [], mine: [], server: null, libraries: ['C:\\GOG Games'], lang: 'English', closeToTray: true, startWithWindows: false,
+  mode: null, roots: [], mine: [], server: null, libraries: [process.platform === 'win32' ? 'C:\\GOG Games' : require('path').join(require('os').homedir(), 'GOG Games')], lang: 'English', closeToTray: true, startWithWindows: false,
   autoSaveBackup: true, saveStore: '', shotDir: '', keys: { shot: 'F12', show: '', search: 'Ctrl+F', back: 'Alt+Left' }, coverSize: 148, sort: 'title', sortRev: false, notify: true, hideMissing: true, volume: 0.8, guides: true,
 };
 
@@ -270,6 +270,7 @@ class Library {
 
   async fetchAllMeta(force = false, games = this.games) {
     if (this.metaBusy) return;
+    await pool(games.filter(g => !meta.peek(g.key)), 24, g => meta.load(g.key)); this.push();   // what's already saved shows right away
     const todo = games.filter(g => force || !meta.fresh(meta.peek(g.key)));
     if (!todo.length) return;
     this.metaBusy = true;
@@ -322,7 +323,7 @@ class Library {
       key: g.key, title: s.title || g.title, art: this.art(g), installed: !!i, path: i ? i.path : null, backedUp: g.backedUp, offline: this.offline.includes(g.root),
       outside: !!g.regId, remote: !!g.remote, own: !!g.own, running: this.running.has(g.key), update: up, newer: this.newerOnGog(g), fav: !!s.fav, rating: s.rating || 0, hidden: !!s.hidden, cols: s.cols || [],
       played: this.timeOf(g), last: this.lastOf(g), size: g.size, isize: i && this.sizes[g.key] ? this.sizes[g.key].n : null, added: g.added, extras: x, nx: g.extras.length,
-      genre: g.genre || (m.genres || [])[0] || '', genres: m.genres || [], tags: m.tags || [], feats: m.features || [], series: series.of(g, this.games).map(s => s.name), dev: (m.developers || [])[0] || '', release: m.release || g.release || null, score: m.score || null,
+      genre: g.genre || (m.genres || [])[0] || '', genres: m.genres || [], tags: m.tags || [], feats: m.features || [], os: (m.os && m.os.length ? m.os : ['windows']), series: series.of(g, this.games).map(s => s.name), dev: (m.developers || [])[0] || '', release: m.release || g.release || null, score: m.score || null,
       incomplete: g.installers.some(u => u.incomplete && u.kind !== 'patch'),
     };
   }

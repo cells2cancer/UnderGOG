@@ -124,4 +124,12 @@ function inside(root, p) {
   return b === a || b.startsWith(a.endsWith(path.sep) ? a : a + path.sep);
 }
 
-module.exports = { isWin, exists, readJson, writeJson, sleep, pool, norm, safeName, walk, dirSize, freeSpace, hashFile, Cancelled, Control, inside };
+// Windows doesn't care about capitals in file names, Linux does. Finds the file a Windows program meant.
+async function find(root, rel) {
+  const p = path.join(root, rel); if (isWin || (await exists(p))) return p; let d = root;
+  for (const n of rel.split(/[\\/]+/).filter(x => x && x !== '.')) { if (n === '..') { d = path.dirname(d); continue; } let q = path.join(d, n); if (!(await exists(q))) { const l = (await fsp.readdir(d).catch(() => [])).find(x => x.toLowerCase() === n.toLowerCase()); if (!l) return p; q = path.join(d, l); } d = q; }
+  return d;
+}
+const OSN = isWin ? 'Windows' : 'Linux';
+
+module.exports = { isWin, OSN, find, exists, readJson, writeJson, sleep, pool, norm, safeName, walk, dirSize, freeSpace, hashFile, Cancelled, Control, inside };

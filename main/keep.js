@@ -4,11 +4,12 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
+const os = require('os');
 const crypto = require('crypto');
 const { readJson, writeJson, walk, freeSpace, safeName, isWin } = require('./util');
 let ofs; try { ofs = require('original-fs'); } catch { ofs = fs; } // the plain file system: an .asar is just a file
 
-const NAME = 'UnderGOG Offline Install', SETUPS = ['UnderGOG-Setup.exe', 'UnderGOG-Server-Setup.exe'];
+const NAME = 'UnderGOG Offline Install', SETUPS = ['UnderGOG-Setup.exe', 'UnderGOG-Server-Setup.exe', 'UnderGOG-Linux.run', 'UnderGOG-Server-Linux.run'];
 const SMALL = ['library.json', 'state.json', 'sessions.json', 'series.json', 'sizes.json', 'guides.json', 'wikis/wikis.json', 'settings.json', 'server.json'], DIRS = ['art', 'guides', 'store', 'wikis', 'updates'];
 const okFile = (d, f) => !/\.(tmp|part|bad|starting)$/.test(f) && (d !== 'wikis' || /\.zim$/.test(f)) && (d !== 'updates' || /^\d+\.\d+\.\d+\.(asar|json)$/.test(f));
 let data, who, tag, get, home, tell = () => {}, cfg = {}, S = { busy: null, error: null, found: null }, stopping = false, going = null;
@@ -28,7 +29,7 @@ async function init(o) { ({ data, who, get, home } = o); tell = o.tell || tell; 
 const put = p => { Object.assign(cfg, p); return writeJson(path.join(data, 'keep.json'), cfg); };
 // Next to the backup, never inside it. A shared folder on another computer has no "next to".
 function beside(root) { if (!root || /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+[\\/]*$/.test(root)) return null; const up = path.dirname(root); return up === root ? null : path.join(up, NAME); }
-const view = () => ({ ...S, dir: cfg.dir, on: cfg.on, at: cfg.at, size: cfg.size, setups: cfg.setups || null, sameDrive: !!(cfg.dir && isWin && path.parse(cfg.dir).root.toLowerCase() === path.parse(data).root.toLowerCase()) });
+const view = () => ({ ...S, dir: cfg.dir, on: cfg.on, at: cfg.at, size: cfg.size, setups: cfg.setups || null, sameDrive: !!(cfg.dir && (isWin ? path.parse(cfg.dir).root.toLowerCase() === path.parse(data).root.toLowerCase() : S.same)) });
 
 async function plan(from, dirs) {
   const l = []; for (const d of dirs) for await (const f of walk(path.join(from, d))) if (okFile(d, f)) { const s = await stat(path.join(from, d, f)); if (s) l.push({ rel: path.join(d, f), st: s }); }
@@ -64,6 +65,7 @@ async function run() {
     for (const d of ['wikis', 'updates']) { const keep = new Set(all.map(x => x.rel)); for (const n of await fsp.readdir(path.join(to, d)).catch(() => [])) if (/\.(zim|asar|json|tmp)$/.test(n) && n !== 'wikis.json' && !keep.has(path.join(d, n))) await ofs.promises.rm(path.join(to, d, n), { force: true }); }
     for (const n of SMALL) { const j = await readJson(path.join(data, n), null); if (j == null) continue; if (n === 'settings.json') delete j.server; await writeJson(path.join(to, n), j); }
     const g = path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'); await fsp.writeFile(path.join(dir, 'UnderGOG guide.html'), await fsp.readFile(g)); await fsp.writeFile(path.join(dir, 'START HERE.txt'), README.replace(/\n/g, '\r\n'));
+    if (!isWin) S.same = (await stat(dir)).dev === (await stat(data)).dev;
     const size = all.reduce((n, x) => n + x.st.size, 0), at = Date.now(); await writeJson(path.join(to, 'saved.json'), { app: 'UnderGOG', who, tag, at, size, games: (await readJson(path.join(data, 'library.json'), [])).length, wikis: all.filter(x => x.rel.startsWith('wikis')).length }); await put({ at, size });
     if (late && !cfg.setups) S.error = 'Everything is saved except the installers. They get added when there’s internet.';
   } catch (e) { if (!e.quiet) S.error = e.code === 'EPERM' || e.code === 'EACCES' ? 'Windows won’t let UnderGOG write there. Pick another folder.' : e.code === 'ENOSPC' ? 'That drive is full.' : e.message; }
@@ -79,7 +81,7 @@ const choose = d => (path.basename(d) === NAME ? d : path.join(d, NAME));
 // ---- putting it back ----
 async function look(dir) { const l = []; for (const n of await fsp.readdir(dir).catch(() => [])) { const j = await readJson(path.join(dir, n, 'saved.json'), null); if (j && j.app === 'UnderGOG' && j.who === who) l.push({ dir, from: path.join(dir, n), at: j.at, size: j.size, games: j.games, wikis: j.wikis, tag: j.tag }); } return l.sort((a, b) => (b.tag === tag) - (a.tag === tag) || b.at - a.at)[0] || null; }
 async function find(more = []) {
-  const l = [...more.filter(Boolean)]; if (isWin) for (const c of 'CDEFGHIJKLMNOPQRSTUVWXYZ') l.push(`${c}:\\${NAME}`); if (process.env.UC_KEEP) l.push(process.env.UC_KEEP);
+  const l = [...more.filter(Boolean)]; if (isWin) for (const c of 'CDEFGHIJKLMNOPQRSTUVWXYZ') l.push(`${c}:\\${NAME}`); else for (const d of ['/mnt', '/media', '/media/' + os.userInfo().username, '/run/media/' + os.userInfo().username]) for (const n of await fsp.readdir(d).catch(() => [])) l.push(path.join(d, n, NAME)); if (process.env.UC_KEEP) l.push(process.env.UC_KEEP);
   const hits = (await Promise.all([...new Set(l)].map(look))).filter(Boolean).sort((a, b) => b.at - a.at); S.found = hits[0] || null; tell(); return S.found;
 }
 // Pictures and wikis go straight back. The settings wait until the next start, so nothing that is running now can write over them.
@@ -123,14 +125,15 @@ This folder holds everything UnderGOG needs: both installers, the pictures,
 the game guides, the whole wikis you downloaded, and your settings.
 
 On the computer that holds the games:
-  1. Open UnderGOG-Server-Setup.exe.
+  1. Open UnderGOG-Server-Setup.exe. On Linux, open a terminal here and
+     type:  bash UnderGOG-Server-Linux.run
   2. UnderGOG Server opens and says it found this folder.
      Click "Put everything back".
   If it doesn't find the folder, scroll to "If you ever have to reinstall"
   and choose "Put back from a folder".
 
 On any other computer:
-  1. Open UnderGOG-Setup.exe. Copy it over on a USB stick, or open the
+  1. Open UnderGOG-Setup.exe (Linux: bash UnderGOG-Linux.run). Copy it over on a USB stick, or open the
      server's address in a web browser and choose "How to use this".
   2. Choose "Connect to a server" and type the six-number code.
      The pictures, guides and wikis come from the server.

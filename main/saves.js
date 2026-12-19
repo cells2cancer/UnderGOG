@@ -13,7 +13,7 @@ async function detect(install, title, makers = []) {
   const h = os.homedir(), docs = process.env.UC_DOCUMENTS || path.join(h, 'Documents'), local = process.env.LOCALAPPDATA || path.join(h, 'AppData', 'Local');
   const want = loose(title), found = [], maker = new Set(makers.map(loose).filter(x => x.length > 2));
   const hit = n => { const x = loose(n.replace(/([a-z])([A-Z0-9])/g, '$1 $2')), y = loose(n); return !!x && [x, y].some(v => v === want || v.replace(/ /g, '') === want.replace(/ /g, '')); };
-  for (const base of [docs, path.join(docs, 'My Games'), path.join(h, 'Saved Games'), local, path.join(path.dirname(local), 'LocalLow'), process.env.APPDATA || path.join(h, 'AppData', 'Roaming')]) {
+  for (const base of [docs, path.join(docs, 'My Games'), path.join(h, 'Saved Games'), local, path.join(path.dirname(local), 'LocalLow'), process.env.APPDATA || path.join(h, 'AppData', 'Roaming'), ...require('./win').homes().flatMap(u => ['Documents', 'Documents/My Games', 'Saved Games', 'AppData/Local', 'AppData/LocalLow', 'AppData/Roaming'].map(x => path.join(u, x)))]) {
     for (const n of await dirs(base)) {
       if (hit(n)) found.push(path.join(base, n));
       else if (maker.has(loose(n))) for (const m of await dirs(path.join(base, n))) if (hit(m)) found.push(path.join(base, n, m));

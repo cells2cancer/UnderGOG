@@ -41,7 +41,7 @@ function boot() {
 
   const emit = (ch, d) => { if (ch === 'arrived') arrived(d); if (win1 && !win1.isDestroyed()) win1.webContents.send('uc', ch, d); if (ch === 'library') trayMenu(); };
   const toast = (text, kind = 'ok', extra) => emit('toast', { text, kind, ...extra });
-  const toolPath = U.isWin ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'tools'), 'innoextract', 'innoextract.exe') : 'innoextract';
+  const linux = require('./linux'), toolPath = U.isWin || app.isPackaged ? path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'tools'), 'innoextract', U.isWin ? 'innoextract.exe' : 'innoextract') : 'innoextract';
   const iconPath = path.join(__dirname, '..', 'assets', U.isWin ? 'icon.ico' : 'icon.png');
 
   const listOf = l => l.slice(0, 3).map(g => g.title).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : '');
@@ -235,7 +235,7 @@ function boot() {
     const g = lib.get(key), inst = lib.installOf(g); if (!inst) throw new Error('Install the game first.');
     const ico = (await fsp.readdir(inst.path).catch(() => [])).find(f => new RegExp(`^goggame-${inst.id}\\.ico$`, 'i').test(f));
     const f = path.join(app.getPath('desktop'), U.safeName(g.title) + '.lnk');
-    if (!U.isWin) return f;
+    if (!U.isWin) { await linux.shortcut(f.replace(/\.lnk$/, '.desktop'), { name: g.title, comment: 'Play with UnderGOG', icon: path.join((await fsp.access(meta.slot(key) + '/icon.png').then(() => meta.slot(key), () => null)) || path.join(__dirname, '..', 'assets'), 'icon.png'), args: [`--play=${key}`] }); return f; }
     const ok = shell.writeShortcutLink(f, 'create', { target: process.execPath, args: `--play="${key}"`, description: g.title, icon: ico ? path.join(inst.path, ico) : inst.exe || process.execPath, iconIndex: 0 });
     if (!ok) throw new Error('Windows would not create the shortcut.');
     return f;
@@ -295,7 +295,7 @@ function boot() {
   const progress = (key, name) => { let t = 0; return (a, b) => { if (Date.now() - t > 200 || a === b) { t = Date.now(); emit('unpack', { key, name, p: b ? a / b : 1 }); } }; };
 
   const api = {
-    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), guides: guides.status(lib.games), wikis: wikiView(), keep: keep.view(), version: app.getVersion(), update: upd ? upd.view() : null }),
+    state: async () => ({ ...lib.view(), shotRoot: shotRoot(), jobs: jobs.view(), guides: guides.status(lib.games), wikis: wikiView(), keep: keep.view(), version: app.getVersion(), linux: U.isWin ? null : { wine: !!linux.wine(), how: linux.how() }, update: upd ? upd.view() : null }),
     detail: key => lib.detail(key),
     profile: async () => {
       const pics = [];
@@ -321,6 +321,7 @@ function boot() {
       const allow = ['mode', 'roots', 'mine', 'libraries', 'lang', 'closeToTray', 'startWithWindows', 'autoSaveBackup', 'saveStore', 'shotDir', 'coverSize', 'sort', 'sortRev', 'notify', 'hideMissing', 'volume', 'guides'];
       const p = Object.fromEntries(Object.entries(patch).filter(([k]) => allow.includes(k)));
       await lib.setSettings(p);
+      if ('startWithWindows' in p && !U.isWin) await linux.autostart(p.startWithWindows, 'undergog', { name: 'UnderGOG', icon: path.join(path.dirname(process.execPath), 'icon.png') });
       if ('startWithWindows' in p && U.isWin) app.setLoginItemSettings({ openAtLogin: p.startWithWindows, args: ['--hidden'] });
       if ('roots' in p || 'mode' in p || 'mine' in p) { if (lib.settings.mode === 'server' && lib.settings.server) lib.connect(lib.settings.server); else lib.disconnect(); await (lib.scanning || 0); lib.scan(); }
     },
@@ -430,7 +431,7 @@ function boot() {
       if (!d && g.remote && what === 'backup') throw new Error('The backup is on the server, so it can’t be opened from here.');
       if (!d) throw new Error(what === 'backup' ? 'This game is not in your backup.' : 'This game is not installed.');
       if (what === 'shots' || what === 'saves') await fsp.mkdir(d, { recursive: true });
-      const e = await shell.openPath(d); if (e) throw new Error('Windows could not open that folder. If it is on the other computer, check that it is on.');
+      const e = await shell.openPath(d); if (e) throw new Error(U.OSN + ' could not open that folder. If it is on the other computer, check that it is on.');
     },
     shortcut: async key => { await shortcut(key); toast('Shortcut added to your desktop.'); },
     locate: async key => {
@@ -458,7 +459,7 @@ function boot() {
     extraExternal: (key, name, file) => offlineMsg(null, async () => {
       const p = Object.values((await xGet(key, name, file ? [file] : null, null, progress(key, name))).files)[0]; emit('unpack', { key, name, p: 1 });
       if (/\.(exe|msi|bat|cmd|com|scr|ps1|vbs|js|jse|wsf|hta|reg|lnk|cpl|pif|jar)$/i.test(p)) { shell.showItemInFolder(p); return; }   // programs are shown, never run
-      const e = await shell.openPath(p); if (e) throw new Error('Windows has no program set up to open this file.');
+      const e = await shell.openPath(p); if (e) throw new Error(U.OSN + ' has no program set up to open this file.');
     }),
     extraSave: (key, name, files) => offlineMsg(null, async () => {
       const r = await dialog.showOpenDialog(win1, { title: 'Save a copy to…', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return false;
@@ -489,7 +490,7 @@ function boot() {
     session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'fullscreen'));
     protocol.handle('uc', req => handle(req).catch(() => new Response('', { status: 500 })));
     process.env.UC_DOCUMENTS = app.getPath('documents');
-    await keep.finish(data).catch(() => {});
+    await keep.finish(data).catch(() => {}); win.setup(data);
     meta.init(path.join(data, 'art'), (u, o) => net.fetch(u, o), require('./logo')(nativeImage));
     inno.init(toolPath, path.join(data, 'store')); extras.init(path.join(data, 'extras'));
     lib = new Library(data, emit);

@@ -1,4 +1,5 @@
 'use strict';
+const { OSN } = require('./util');
 // Pictures taken while playing, and the small message that says it worked.
 const fsp = require('fs').promises;
 const path = require('path');
@@ -47,7 +48,7 @@ async function grab() {
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), z = d.scaleFactor;
   const src = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * z), height: Math.round(d.size.height * z) } });
   const s = src.find(x => x.display_id === String(d.id)) || src[0];
-  if (!s || s.thumbnail.isEmpty()) throw new Error('Windows didn’t hand over a picture of the screen.');
+  if (!s || s.thumbnail.isEmpty()) throw new Error(OSN + ' didn’t hand over a picture of the screen.');
   return { img: s.thumbnail, display: d };
 }
 async function save(dir, title) {
@@ -61,7 +62,7 @@ async function save(dir, title) {
     await tell({ title: 'Screenshot saved', text: title, pic: img.resize({ width: 192 }).toDataURL() }, at).catch(() => {});
     return { file: f };
   } catch (e) {
-    const text = /^(This game|Windows didn)/.test(e.message) ? e.message : ['EACCES', 'EPERM', 'EROFS'].includes(e.code) ? 'Windows blocked saving to that folder. Pick another one in Settings.' : e.code === 'ENOSPC' ? 'The drive is full.' : e.code === 'ENOENT' ? 'The screenshots folder can’t be opened. Pick another one in Settings.' : e.message;
+    const text = /^(This game|Windows didn|Linux didn)/.test(e.message) ? e.message : ['EACCES', 'EPERM', 'EROFS'].includes(e.code) ? OSN + ' blocked saving to that folder. Pick another one in Settings.' : e.code === 'ENOSPC' ? 'The drive is full.' : e.code === 'ENOENT' ? 'The screenshots folder can’t be opened. Pick another one in Settings.' : e.message;
     await tell({ title: 'Screenshot didn’t work', text, bad: true }, at).catch(() => {});
     return { error: text };
   }

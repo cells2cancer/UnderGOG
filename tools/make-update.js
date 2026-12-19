@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..'), pkg = JSON.parse(fs.readFileSync(path.j
   await asar.createPackage(dir, path.join(out, file)); fs.rmSync(dir, { recursive: true });
   const b = fs.readFileSync(path.join(out, file));
   // The reinstall folder fetches these. Build the setups first, so they hold this version too.
-  const D = path.join(root, 'downloads'), setups = process.env.OUT ? [] : fs.readdirSync(D).filter(f => f.endsWith('.exe')).map(f => { const x = fs.readFileSync(path.join(D, f)); return { file: f, size: x.length, sha256: crypto.createHash('sha256').update(x).digest('hex') }; });
+  const D = path.join(root, 'downloads'), setups = process.env.OUT ? [] : fs.readdirSync(D).filter(f => /\.(exe|run)$/.test(f)).map(f => { const x = fs.readFileSync(path.join(D, f)); return { file: f, size: x.length, sha256: crypto.createHash('sha256').update(x).digest('hex') }; });
   // "needs" is the oldest installed setup this can run on. Raise it when Electron or a native part changes.
   fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify({ version: pkg.version, file, size: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex'), needs: pkg.updateNeeds || '2.1.0', setups, notes: process.argv.slice(2) }, null, 2) + '\n');
   console.log(file, (b.length / 1e6).toFixed(2) + ' MB');
