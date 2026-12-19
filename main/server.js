@@ -100,7 +100,7 @@ class Server {
     if (p === '/ug/bg') return g.localBg ? this.send(q, r, g.localBg) : this.json(r, 404, { error: 'Not found' });
     if (p === '/ug/contents') { const i = g.installers.find(x => x.name === a('n')); const c = i && !i.incomplete ? await inno.contents(i, this.lib.unitFile(g, i)).catch(() => null) : null; return this.json(r, 200, c || {}); }
     if (p === '/ug/file') {
-      const f = g.installers.flatMap(x => x.files).find(x => x.name === a('f'));
+      const f = this.lib.all(g).flatMap(x => x.files).find(x => x.name === a('f'));
       return f ? this.send(q, r, path.join(g.dir, f.rel), { device: d, game: g.title, file: f.name }) : this.json(r, 404, { error: 'That file isn’t on the server any more.' });
     }
     const x = g.extras.find(e => e.name === a('n')); if (!x) return this.json(r, 404, { error: 'That file isn’t on the server any more.' });

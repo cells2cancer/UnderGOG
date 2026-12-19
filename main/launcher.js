@@ -16,6 +16,7 @@ async function info(inst) {
 }
 
 async function tasks(inst) {
+  if (inst.native) return [{ name: 'Play', kind: 'game', primary: true, file: inst.exe, args: '', cwd: inst.path }];
   const out = [], seen = new Set();
   for (const j of await info(inst)) {
     for (const t of j.playTasks || []) {
@@ -39,7 +40,9 @@ async function play(inst, task, extraArgs, { onEnd, onStart }) {
   const args = [task.args, extraArgs].filter(Boolean).join(' ');
   const t0 = Date.now();
   let child = null, childAlive = false, ended = false, seenAny = false, quiet = 0, pids = [];
-  if (win.wine) child = spawn(win.bin(), [...win.starts(task.file), ...win.splitArgs(args)], { ...win.wine, cwd: (await exists(task.cwd)) ? task.cwd : inst.path, detached: true, stdio: 'ignore' });
+  // On Linux a game can also be started by a script or program of the person's own.
+  if (win.wine && !/\.(exe|com|bat|cmd|lnk|msi)$/i.test(task.file)) { child = spawn(task.file, win.splitArgs(args), { cwd: task.cwd, detached: true, stdio: 'ignore' }); await new Promise((ok, no) => { child.once('spawn', ok); child.once('error', e => no(e.code === 'EACCES' ? new Error('That file isn’t allowed to run. In its Properties, turn on “Allow executing”.') : e)); }); }
+  else if (win.wine) child = spawn(win.bin(), [...win.starts(task.file), ...win.splitArgs(args)], { ...win.wine, cwd: (await exists(task.cwd)) ? task.cwd : inst.path, detached: true, stdio: 'ignore' });
   else {
     try {
       child = await new Promise((res, rej) => {

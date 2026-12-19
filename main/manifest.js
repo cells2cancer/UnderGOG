@@ -106,14 +106,13 @@ function loadManifest(text) {
   const games = [];
   for (const g of Array.isArray(list) ? list : []) {
     if (!g || !g.id || !(g.folder_name || g.title)) continue;
-    const seen = new Set(), files = [];
+    const seen = new Set(), files = [], others = [];
     for (const part of ['downloads', 'sharedDownloads', 'galaxyDownloads']) {
       for (const d of g[part] || []) {
         const r = fileRow(d);
-        if (r.os && r.os !== 'windows') continue;
-        const k = lower(r.file || r.desc);
+        const win = !r.os || r.os === 'windows', k = lower(r.file || r.desc);
         if (seen.has(k)) continue;
-        seen.add(k); files.push(r);
+        seen.add(k); (win ? files : others).push(r);
       }
     }
     const title = g.long_title || g._long_title_mirror || g.title;
@@ -124,7 +123,7 @@ function loadManifest(text) {
       changelog: g.changelog || '', messages: g.gog_messages || [],
       serials: g.serials && Object.keys(g.serials).length ? g.serials : (g.serial ? { [title]: g.serial } : {}),
       dlcTitles: (g.used_titles || []).slice(1),
-      files, extras: (g.extras || []).map(fileRow),
+      files, others, extras: (g.extras || []).map(fileRow),
     });
   }
   return games;

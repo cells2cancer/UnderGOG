@@ -25,6 +25,7 @@ function list(lib) {
 function one(lib, g) {
   const d = lib.detail(g.key);
   const w = d.wiki && wikis.view()[d.wiki]; return links({ key: g.key, title: g.title, wiki: w && w.ready ? { id: d.wiki, name: w.name } : null, art: d.art, about: d.about, summary: d.summary, genres: d.genres, features: d.features, developers: d.developers, release: d.release, score: d.score, screens: d.screens, serials: d.serials, requirements: d.requirements,
+    others: (g.others || []).map(u => ({ name: u.name, os: u.os, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: !!u.incomplete, files: u.files.map(f => ({ name: f.name, size: f.size })) })),
     units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: !!u.incomplete, files: u.files.map(f => ({ name: f.name, size: f.size })) })),
     extras: g.extras.map(({ name, title, size, type }) => ({ name, title, size, type })) }, g);
 }
@@ -79,7 +80,7 @@ async function handle(srv, q, r, u, ip) {
     await srv.send(q, r, f, null, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }); return true;
   }
   if (p === '/web/get') {
-    const i = g.installers.flatMap(x => x.files).find(x => x.name === a('f')), x = !i && g.extras.find(e => e.name === a('f')), rel = i || x; if (!rel) return no(404, 'That file isn’t on the server any more.');
+    const i = lib.all(g).flatMap(x => x.files).find(x => x.name === a('f')), x = !i && g.extras.find(e => e.name === a('f')), rel = i || x; if (!rel) return no(404, 'That file isn’t on the server any more.');
     const name = path.basename(rel.name), ascii = name.replace(/[^\x20-\x7e]|["\\%]/g, '_');
     await srv.send(q, r, path.join(g.dir, rel.rel), { device: d, game: g.title, file: name }, { 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}` }); return true;
   }

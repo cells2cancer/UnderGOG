@@ -20,7 +20,10 @@ bash UnderGOG-Linux.run
 bash UnderGOG-Server-Linux.run
 ```
 
-- The Windows games in your backup run through [Wine](https://www.winehq.org). If it's missing, UnderGOG shows the command that installs it.
+- It opens with the games that have a real Linux version. One click shows the Windows games too.
+- Windows games run through [Wine](https://www.winehq.org). If it's missing, UnderGOG shows the command that installs it.
+- Would you rather set games up yourself? **Only download** saves the installer files and stops there.
+- [**Playing your games on Linux**](docs/linux.md) explains Wine, Proton and the other ways to run Windows games, and what to do when one won't start.
 - The server also works on a computer with no screen. It starts by itself and prints the connect code. `undergog-server --status` shows it again, and `undergog-server --folder=/path/to/GOG-Backup` picks the backup.
 - To remove either one, add `--uninstall` to the same command.
 
@@ -89,7 +92,7 @@ npm run dist        # build both setup files
 | `renderer/` | The windows. `web/` is the browser version, `guide/` the built-in guide |
 | `downloads/` | The finished setup files |
 | `updates/` | What the Update button reads |
-| `tools/` | `make-update.js`, the guide's source, the pictures, and innoextract 1.9 by Daniel Scharrer |
+| `tools/` | `make-update.js`, the guide's source (`guide/linux.py` builds the Linux page from `docs/linux.md`), the pictures, and innoextract 1.9 by Daniel Scharrer |
 | `test/` | Tests. They need Linux, Xvfb and Wine |
 
 **Publishing an update:** raise `version` in `package.json`, run `node tools/make-update.js "What changed" "Another change"`, commit and push to `main`. Both programs look at `updates/latest.json` every few hours and show the Update button. If Electron or koffi changed, set `updateNeeds` in `package.json` to the new version and replace the files in `downloads/` as well.

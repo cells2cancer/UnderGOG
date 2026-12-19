@@ -72,7 +72,8 @@ class Library {
   saveState() { return writeJson(this.f('state.json'), this.state); }
   async setSettings(patch) { Object.assign(this.settings, patch); await writeJson(this.f('settings.json'), this.settings); this.push(); }
   get(key) { const g = this.games.find(x => x.key === key); if (!g) throw new Error('That game is no longer in the library'); return g; }
-  unit(g, name) { const u = g.installers.find(x => x.name === name); if (!u) throw new Error(`${name} is not in the backup any more`); return u; }
+  all(g) { return [...g.installers, ...(g.others || [])]; }
+  unit(g, name) { const u = this.all(g).find(x => x.name === name); if (!u) throw new Error(`${name} is not in the backup any more`); return u; }
   unitFile(g, u) { return path.join(g.dir, u.files[0].rel); }
 
   push() { clearTimeout(this._p); this._p = setTimeout(() => this.emit('library', this.view()), 40); }
@@ -83,7 +84,7 @@ class Library {
     await pool(reg, 8, async r => { r.there = await exists(r.path); });
     this.reg = reg.filter(r => r.there);
     writeJson(this.f('installed.json'), this.reg).catch(() => {});
-    for (const s of Object.values(this.state)) if (s.manual) s.manual.there = await exists(s.manual.exe);
+    for (const s of Object.values(this.state)) { if (s.manual) s.manual.there = await exists(s.manual.exe); if (s.linux) s.linux.there = await exists(s.linux.exe); }
     this.push();
     this.measure();
   }
@@ -113,6 +114,7 @@ class Library {
     return hits.sort((a, b) => (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99);
   }
   installOf(g) {
+    const n = this.st(g.key).linux; if (n && n.there) return { id: g.id, path: n.path, exe: n.exe, version: n.version || null, native: true };
     const h = this.installsOf(g)[0];
     if (h) return h;
     const m = this.st(g.key).manual;
@@ -122,10 +124,10 @@ class Library {
   // Undercroft remembers which setup file it installed, so a newer one in the backup means an update.
   updateFor(g) {
     const rec = this.st(g.key).installedFrom;
-    if (!rec || !this.installOf(g) || !g.installers.length) return null;
+    if (!rec || !this.installOf(g) || !this.all(g).length) return null;
     for (const r of rec) {
-      if (g.installers.some(u => u.name === r.name)) continue;
-      const now = g.installers.find(u => u.kind !== 'patch' && ((r.id && inno.cachedId(u) === r.id) || (u.desc === r.desc && u.lang === r.lang)));
+      const same = this.all(g).filter(u => (u.os || 'windows') === (r.os || 'windows')); if (!same.length || same.some(u => u.name === r.name)) continue;
+      const now = same.find(u => u.kind !== 'patch' && ((r.id && inno.cachedId(u) === r.id) || (u.desc === r.desc && u.lang === r.lang)));
       if (now) return { from: r.version, to: now.version, unit: now.name };
     }
     return null;
@@ -321,9 +323,9 @@ class Library {
     g.extras.forEach(e => (x[e.type] = (x[e.type] || 0) + 1));
     return {
       key: g.key, title: s.title || g.title, art: this.art(g), installed: !!i, path: i ? i.path : null, backedUp: g.backedUp, offline: this.offline.includes(g.root),
-      outside: !!g.regId, remote: !!g.remote, own: !!g.own, running: this.running.has(g.key), update: up, newer: this.newerOnGog(g), fav: !!s.fav, rating: s.rating || 0, hidden: !!s.hidden, cols: s.cols || [],
+      outside: !!g.regId, remote: !!g.remote, native: !!(i && i.native), own: !!g.own, running: this.running.has(g.key), update: up, newer: this.newerOnGog(g), fav: !!s.fav, rating: s.rating || 0, hidden: !!s.hidden, cols: s.cols || [],
       played: this.timeOf(g), last: this.lastOf(g), size: g.size, isize: i && this.sizes[g.key] ? this.sizes[g.key].n : null, added: g.added, extras: x, nx: g.extras.length,
-      genre: g.genre || (m.genres || [])[0] || '', genres: m.genres || [], tags: m.tags || [], feats: m.features || [], os: (m.os && m.os.length ? m.os : ['windows']), series: series.of(g, this.games).map(s => s.name), dev: (m.developers || [])[0] || '', release: m.release || g.release || null, score: m.score || null,
+      genre: g.genre || (m.genres || [])[0] || '', genres: m.genres || [], tags: m.tags || [], feats: m.features || [], os: ['windows', 'osx', 'linux'].filter(o => (m.os && m.os.length ? m.os.includes(o) : o === 'windows' && g.installers.length) || (g.others || []).some(u => u.os === o)), lin: (g.others || []).some(u => u.os === 'linux'), series: series.of(g, this.games).map(s => s.name), dev: (m.developers || [])[0] || '', release: m.release || g.release || null, score: m.score || null,
       incomplete: g.installers.some(u => u.incomplete && u.kind !== 'patch'),
     };
   }
@@ -339,6 +341,7 @@ class Library {
       notes: s.notes || '', review: s.review || '', ratedAt: s.rating || s.review ? s.ratedAt || 0 : 0, launchArgs: s.launchArgs || '', defaultTask: s.defaultTask ?? null, skipAsk: !!s.skipAsk,
       extras: g.extras.map(({ name, title, size, type, want }) => ({ name, title, size, type, short: !!(want && want !== size) })),
       units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, parts: u.files.length, incomplete: u.incomplete, missing: u.missing, installed: this.unitInstalled(g, u) })),
+      others: (g.others || []).map(u => ({ name: u.name, os: u.os, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: u.incomplete })),
       guide: guides.row(key), wiki: (guides.lookup().get(key) || {}).zim || null, version: i ? i.version : null, backupVersion: (g.installers.find(u => u.kind === 'base') || {}).version || null, language: i ? i.language : null, manual: !!(i && i.manual),
       saveDirs: s.saveDirs || [], customArt: s.art || {}, verify: s.verify || null, dos: m.dos, copyright: m.copyright || '',
     };

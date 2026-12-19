@@ -26,7 +26,7 @@ export function gameMenu(e, g) {
     g.backedUp && !g.remote && { t: 'Open backup folder', ic: 'folder', do: () => call('browse', g.key, 'backup') },
     { t: 'Open game guide', ic: 'book', do: () => call('gameGuide', g.key) },
     g.nx > 0 && { t: 'Manuals, music & extras', ic: 'book', do: () => { openGame(g.key); setTimeout(() => document.getElementById('extras')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); } },
-    g.installed && { t: 'Verify integrity of files', ic: 'shield', off: g.running || busy, do: () => { call('verify', g.key); toast(`Checking ${g.title}. See Downloads for progress.`); } },
+    g.installed && !g.native && { t: 'Verify integrity of files', ic: 'shield', off: g.running || busy, do: () => { call('verify', g.key); toast(`Checking ${g.title}. See Downloads for progress.`); } },
     g.installed && { t: 'Create desktop shortcut', ic: 'ext', do: () => call('shortcut', g.key) },
     '-',
     { t: g.fav ? 'Remove from favorites' : 'Add to favorites', ic: 'star', do: () => call('game', g.key, { fav: !g.fav }) },

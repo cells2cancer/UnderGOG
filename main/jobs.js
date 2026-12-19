@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Control, Cancelled, readJson, writeJson, exists, freeSpace, hashFile, sleep, pool, inside, isWin, OSN, find } = require('./util');
 const inno = require('./inno');
+const linux = require('./linux');
 const win = require('./win');
 
 const INNO_EXIT = {
@@ -34,7 +35,7 @@ class Jobs {
     const dup = this.list.find(x => x.key === j.key && x.type === j.type && ['queued', 'active', 'paused'].includes(x.state));
     if (dup) { if (dup.state === 'paused') this.resume(dup.id); return dup.id; }
     this.list = this.list.filter(x => !(x.key === j.key && x.type === j.type));
-    const job = { id: crypto.randomUUID(), state: 'queued', phase: '', done: 0, total: 0, speed: 0, hist: [], at: Date.now(), lane: j.type === 'install' || j.type === 'uninstall' ? 'install' : 'check', ...j };
+    const job = { id: crypto.randomUUID(), state: 'queued', phase: '', done: 0, total: 0, speed: 0, hist: [], at: Date.now(), lane: ['install', 'uninstall', 'fetch'].includes(j.type) ? 'install' : 'check', ...j };
     this.list.push(job); this.save(); this.push(true); this.pump();
     return job.id;
   }
@@ -82,7 +83,21 @@ class Jobs {
   top(id) { const j = this.find(id); if (!j) return; this.list = [j, ...this.list.filter(x => x !== j)]; this.save(); this.push(true); }
   retry(id, manual) { const j = this.find(id); if (!j) return; if (manual) j.silent = false; j.state = 'queued'; j.error = null; this.push(true); this.pump(); }
   clearDone() { this.list = this.list.filter(j => j.state !== 'done'); this.save(); this.push(true); }
-  async cleanup(j) { if (j.type === 'install' && j.stage && /^\.(undergog|undercroft)-temp$/.test(path.basename(path.dirname(j.stage)))) { await fsp.rm(j.stage, { recursive: true, force: true }).catch(() => {}); await fsp.rmdir(path.dirname(j.stage)).catch(() => {}); } }
+  async cleanup(j) {
+    if (j.type === 'fetch') { for (const n of await fsp.readdir(j.dir).catch(() => [])) if (n.endsWith('.part')) await fsp.rm(path.join(j.dir, n), { force: true }).catch(() => {}); await fsp.rmdir(j.dir).catch(() => {}); return; }
+    if (j.type === 'install' && j.stage && /^\.(undergog|undercroft)-temp$/.test(path.basename(path.dirname(j.stage)))) { await fsp.rm(j.stage, { recursive: true, force: true }).catch(() => {}); await fsp.rmdir(path.dirname(j.stage)).catch(() => {}); } }
+
+  // ---- only the files, for people who install games their own way -----------
+  async do_fetch(j) {
+    const g = this.lib.get(j.key), units = j.units.map(n => this.lib.unit(g, n)), bad = units.find(u => u.incomplete);
+    if (bad) throw new Error(`The backup of “${bad.desc}” is missing part of its files. Run your GOG backup again, then retry.`);
+    await fsp.mkdir(j.dir, { recursive: true }).catch(e => { throw new Error(`Can't create a folder in ${j.lib}. Pick a different location in Settings. (${e.code})`); });
+    const files = units.flatMap(u => u.files.map(f => ({ ...f, u }))); let have = 0; j.total = files.reduce((a, f) => a + f.size, 0); j.copyTotal = j.total; j.done = 0; j.phase = 'copy';
+    for (const f of files) for (const n of [f.name, f.name + '.part']) { const s = await fsp.stat(path.join(j.dir, n)).catch(() => null); if (s) { have += s.size; break; } }
+    const { free } = await freeSpace(j.lib); if (free != null && free < j.total - have) throw new Error(`Not enough room on that drive. This needs ${gb(j.total - have)}, and ${gb(free)} is free.`);
+    for (const f of files) await this.copy(g, path.join(j.dir, f.name), f, j);
+    return { path: j.dir };
+  }
 
   // ---- install -------------------------------------------------------------
   async do_install(j) {
@@ -116,7 +131,10 @@ class Jobs {
     try {
       await fsp.mkdir(j.dir, { recursive: true }).catch(() => {});
       const steps = units.map(u => ({ file: path.join(j.stage, u.files[0].name), args: this.args(j, u), u }));
-      const codes = await this.hooks.runSetups(steps);
+      if (j.native) for (const x of steps) {
+        const r = await linux.runInstaller(x.file, j.dir); if (r.code) throw new Error(`The game’s installer stopped with code ${r.code}.${r.err ? ` It said: ${r.err}` : ''}`);
+      }
+      const codes = j.native ? [] : await this.hooks.runSetups(steps);
       for (const [i, c] of codes.entries()) if (c !== 0 && c !== 3010) {
         const e = new Error(`${INNO_EXIT[c] || `The installer stopped with code ${c}.`}${steps.length > 1 ? ` (${steps[i].u.desc})` : ''}`);
         e.hint = c === 1223 ? 'retry' : 'manual';
@@ -124,6 +142,10 @@ class Jobs {
       }
     } finally { clearInterval(meter); }
     j.phase = 'finish'; j.done = expect; this.push(true);
+    if (j.native) {
+      const exe = path.join(j.dir, 'start.sh'); if (!(await exists(exe))) throw new Error('The installer finished but the game did not show up. Use Only download, and run the installer yourself.');
+      lib.st(j.key).linux = { path: j.dir, exe, version: (units.find(u => u.kind === 'base') || units[0]).version, there: true };
+    }
     await lib.refreshInstalled();
     const inst = lib.installOf(g);
     if (!inst) {
@@ -131,10 +153,10 @@ class Jobs {
       if (!info) { const e = new Error('The installer finished but the game did not show up. Try running the installer window yourself.'); e.hint = 'manual'; throw e; }
     }
     const s = lib.st(j.key), rec = (s.installedFrom || []).filter(r => !units.some(u => u.desc === r.desc && u.lang === r.lang));
-    s.installedFrom = [...rec, ...units.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, id: inno.cachedId(u) }))];
+    s.installedFrom = [...rec, ...units.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, os: u.os || 'windows', id: u.os ? null : inno.cachedId(u) }))];
     s.installedAt = Date.now(); s.verify = null;
     // Files an installer lists but chooses not to place (other languages, for example) are noted now so Verify won't call them missing later.
-    if (inst) { s.absent = await this.absentNow(g, inst); delete lib.sizes[g.key]; }
+    if (inst && !j.native) { s.absent = await this.absentNow(g, inst); delete lib.sizes[g.key]; }
     await lib.saveState();
     await this.cleanup(j);
     lib.push(); lib.measure();
@@ -201,6 +223,7 @@ class Jobs {
   async do_verify(j) {
     const g = this.lib.get(j.key), inst = this.lib.installOf(g);
     if (!inst) throw new Error('This game is not installed.');
+    if (inst.native) throw new Error('Linux versions can’t be checked file by file. If something is wrong with it, uninstall it and install it again.');
     j.phase = 'read'; this.push(true);
     const parts = await this.expected(g, inst);
     const want = new Map();
@@ -227,7 +250,7 @@ class Jobs {
   // ---- check the backup itself --------------------------------------------
   async do_checkbackup(j) {
     const games = j.key === '*' ? this.lib.games.filter(g => g.dir) : [this.lib.get(j.key)];
-    const files = games.flatMap(g => [...g.installers.flatMap(u => u.files), ...g.extras].map(f => ({ g, f })));
+    const files = games.flatMap(g => [...this.lib.all(g).flatMap(u => u.files), ...g.extras].map(f => ({ g, f })));
     j.phase = 'check'; j.files = files.length; j.total = files.reduce((a, x) => a + x.f.size, 0); j.done = 0;
     const bad = [], gone = games.flatMap(g => g.installers.flatMap(u => u.missing.map(n => `${g.title}: ${n}`)));
     let unknown = 0;
@@ -246,6 +269,10 @@ class Jobs {
     if (!inst) return null;
     if (this.lib.running.has(j.key)) throw new Error('Close the game first, then press Retry.');
     j.phase = 'uninstall'; this.push(true);
+    if (inst.native) {
+      const s = this.lib.st(j.key), inIt = (s.saveDirs || []).map(d => d.dir).filter(d => inside(inst.path, d)); if (inIt.length) await require('./saves').backup(this.lib.settings.saveStore, g.title, inIt, 'before uninstalling');
+      await fsp.rm(inst.path, { recursive: true, force: true }); await linux.dropEntries(inst.path); for (const k of ['linux', 'installedFrom', 'absent', 'verify']) delete s[k]; delete this.lib.sizes[j.key]; await this.lib.saveState(); await this.lib.refreshInstalled(); return { left: 0, path: inst.path };
+    }
     const ids = new Set(g.installers.filter(u => u.kind === 'dlc').map(u => inno.cachedId(u)));
     const dlc = this.lib.reg.filter(r => r.id !== inst.id && (r.dependsOn === inst.id || ids.has(r.id)) && r.path.toLowerCase() === inst.path.toLowerCase());
     const steps = [];

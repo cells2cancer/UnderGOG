@@ -15,8 +15,11 @@ const SORT = { title: 'Alphabetical', last: 'Last played', played: 'Play time', 
 const time = r => { if (!r) return 0; const d = new Date(typeof r === 'number' && r < 1e12 ? r * 1000 : r); return isNaN(d) ? 0 : d.getTime(); };
 const words = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+// On Linux the library opens with the games that have a Linux version. Until any are known, everything shows.
+const isLinux = g => g.oses.includes('Linux'), firstLinux = f => !!store.linux && f.os.length === 1 && f.os[0] === 'Linux';
+const system = v => set({ filter: { ...store.filter, os: v } });
 function visible(s, ignoreQ) {
-  const f = s.filter, { q, show, type } = f, w = ignoreQ ? [] : words(q).split(/\s+/).filter(Boolean);
+  const f = s.filter, { q, show, type } = f, w = ignoreQ ? [] : words(q).split(/\s+/).filter(Boolean), none = firstLinux(f) && !s.games.some(isLinux);
   return s.games.filter(g => {
     if (show === 'hidden') { if (!g.hidden) return false; } else if (g.hidden) return false;
     if (show === 'missing' ? g.backedUp || g.installed : !g.backedUp && !g.installed && s.settings.hideMissing) return false;
@@ -25,7 +28,7 @@ function visible(s, ignoreQ) {
     if (type && !g.extras[type]) return false;
     if (f.done === 'rated' && !g.rating) return false;
     if (f.done === 'new' ? g.played || g.last : f.done === 'played' && !g.played && !g.last) return false;
-    for (const k in FILTERS) if (f[k].length && !f[k].some(x => g[FILTERS[k][2]].includes(x))) return false;
+    for (const k in FILTERS) if (f[k].length && !(k === 'os' && none) && !f[k].some(x => g[FILTERS[k][2]].includes(x))) return false;
     return w.every(x => g.hay.includes(x));
   });
 }
@@ -54,7 +57,7 @@ function Side() {
     <div class="find"><${Icon} n="search" s=${14} /><input id="q" type="search" placeholder="Search your games" aria-label="Search your games" value=${f.q} onInput=${e => setF({ q: e.target.value })} onKeyDown=${e => { if (e.key === 'Enter' && list[0]) openGame(list[0].key); if (e.key === 'Escape') setF({ q: '' }); }} /><button class="icon-btn ${picked(f).length ? 'lit' : ''}" title="Filter by type, players and more" aria-label="Filter" aria-pressed=${s.panel} onClick=${() => { const on = s.page.name === 'library' && s.panel; if (s.page.name !== 'library') go('library'); set({ panel: !on }); }}><${Icon} n="funnel" s=${14} /></button></div></div>
     <div class="tree">${groups.map(([t, l, col]) => html`<div class="grp" key=${t}><button class="grp-h" aria-expanded=${!shut[t]} onClick=${() => setShut({ ...shut, [t]: !shut[t] })} onContextMenu=${col ? e => colMenu(e, t) : undefined}><span class="turn ${shut[t] ? 'in' : ''}"><${Icon} n="chev" s=${11} /></span>${t}<small>${l.length}</small></button>
       ${!shut[t] && l.map(g => { const j = jobOf(g.key), busy = j && j.lane === 'install'; return html`<button key=${g.key} class="gi ${g.installed ? 'in' : ''} ${g.running ? 'run' : ''} ${busy ? 'busy' : ''} ${s.page.key === g.key ? 'on' : ''}" onClick=${() => openGame(g.key)} onDblClick=${() => (g.installed ? play(g.key) : g.backedUp && !busy && !g.offline && install(g.key))} onContextMenu=${e => gameMenu(e, g)}><${Img} src=${g.art.icon} fallback=${html`<span class="noicon">${g.title[0]}</span>`} /><span>${g.title}</span>${g.running ? html`<small>Running</small>` : busy ? html`<small>${j.state === 'error' ? '!' : j.state === 'queued' ? 'Queued' : pct(j) + '%'}</small>` : g.update ? html`<small>Update</small>` : null}</button>`; })}</div>`)}
-      ${!list.length && s.ready && html`<p class="dim pad">${f.q ? `Nothing matches “${f.q}”.` : 'No games to show here.'}</p>`}</div>
+      ${!list.length && s.ready && html`<p class="dim pad">${f.q ? `Nothing matches “${f.q}”.` : 'No games to show here.'}</p>`}${firstLinux(f) && s.ready && s.games.some(isLinux) && html`<p class="dim pad">${plural(visible({ ...s, filter: { ...f, os: [] } }).length - list.length, 'more game')} for Windows. <button class="link" onClick=${() => system([])}>Show them too</button></p>`}</div>
     <div class="side-foot"><button class="link" onClick=${() => newCollection()}><${Icon} n="plus" s=${12} />New collection</button></div></aside>`;
 }
 
@@ -69,9 +72,13 @@ const EMPTY = { type: '', kind: [], play: [], feat: [], os: [], src: [], done: '
 const SHOWN = { hidden: 'Hidden games', missing: 'Not backed up yet' }, DONE = { new: 'Never played', played: 'Already played', rated: 'Rated by me' };
 // Every filter that is on right now, with a way to take just that one off.
 function picked(f) {
-  const l = []; for (const k in FILTERS) for (const x of f[k]) l.push([x, { [k]: f[k].filter(y => y !== x) }]);
+  const l = []; for (const k in FILTERS) if (!(k === 'os' && firstLinux(f))) for (const x of f[k]) l.push([x, { [k]: f[k].filter(y => y !== x) }]);
   if (f.done) l.push([DONE[f.done], { done: '' }]); if (f.type) l.push([`With ${TYPES[f.type].toLowerCase()}`, { type: '' }]); if (SHOWN[f.show]) l.push([SHOWN[f.show], { show: 'all' }]);
   return l;
+}
+function linuxNote(s) {
+  const l = s.games.filter(g => isLinux(g) && g.backedUp), n = l.filter(g => g.lin).length;
+  return n === l.length ? 'Your backup has the Linux version of all of these.' : `GOG sells a Linux version of these. Your backup has ${n || 'none'} of them${s.settings.mode === 'server' ? ', and UnderGOG Server can add the rest' : ''}.`;
 }
 function FilterPanel() {
   const s = useStore(), f = s.filter, put = p => set({ filter: { ...f, ...p } });
@@ -80,7 +87,7 @@ function FilterPanel() {
   const opt = (t, on, n, fn) => (n || on) && html`<button class="opt ${on ? 'on' : ''}" aria-pressed=${on} onClick=${fn}>${on && html`<${Icon} n="check" s=${11} />`}${t}<small>${n}</small></button>`;
   const line = (t, l) => { const x = l.filter(Boolean); return x.length > 0 && html`<div class="f-row"><h4>${t}</h4><div>${x}</div></div>`; };
   return html`<div class="f-panel">${Object.entries(FILTERS).filter(([k]) => k !== 'src' || store.games.some(g => g.own)).map(([k, [t, names, at]]) => line(t, names.map(n => opt(n, f[k].includes(n), count(k, g => g[at].includes(n)), () => put({ [k]: f[k].includes(n) ? f[k].filter(y => y !== n) : [...f[k], n] })))))}
-    ${f.os.some(x => x !== 'Windows') && html`<p class="f-note">GOG sells a ${f.os.filter(x => x !== 'Windows').join(' or ')} version of these. The installers in your backup are for Windows.</p>`}
+    ${f.os.includes('Linux') ? html`<p class="f-note">${linuxNote(s)}</p>` : f.os.includes('Mac') && html`<p class="f-note">GOG sells a Mac version of these. The installers in your backup are for Windows.</p>`}
     ${line('Yours', [opt(DONE.new, f.done === 'new', count('done', g => !g.played && !g.last), () => put({ done: f.done === 'new' ? '' : 'new' })), opt(DONE.played, f.done === 'played', count('done', g => g.played || g.last), () => put({ done: f.done === 'played' ? '' : 'played' })), opt(DONE.rated, f.done === 'rated', count('done', g => g.rating), () => put({ done: f.done === 'rated' ? '' : 'rated' }))])}
     ${line('Comes with', Object.entries(TYPES).map(([k, t]) => opt(t, f.type === k, count('type', g => g.extras[k]), () => put({ type: f.type === k ? '' : k }))))}
     ${line('Also show', [opt(SHOWN.hidden, f.show === 'hidden', s.games.filter(g => g.hidden).length, () => put({ show: f.show === 'hidden' ? 'all' : 'hidden' })), opt(SHOWN.missing, f.show === 'missing', s.games.filter(g => !g.backedUp && !g.installed).length, () => put({ show: f.show === 'missing' ? 'all' : 'missing' }))])}</div>`;
@@ -95,7 +102,7 @@ function Home() {
   return html`<div class="home" style="--cv:${cs}px">
     ${!s.settings.mode && s.games.length > 0 && html`<${KeepFound} k=${s.keep} />`}${s.ready && !s.settings.mode && html`<div class="note in"><span>These are the games on this computer. To install more, connect to a server or pick your GOG folder.</span><button class="btn primary" onClick=${connect}>Connect to a server…</button><button class="btn" onClick=${pickRoot}>Use a folder…</button></div>`}
     ${plain && hero && html`<section><h2>Recently played</h2><div class="recent"><button class="last" onClick=${() => openGame(hero.key)} onContextMenu=${e => gameMenu(e, hero)}><${Img} src=${hero.art.hero || hero.art.wide} /><span><b>${hero.title}</b><small>${ago(hero.last)}, ${hours(hero.played)}</small></span></button>${recent.slice(1).map(g => html`<${Cover} key=${g.key} g=${g} />`)}</div></section>`}
-    <section><div class="bar-h"><h2>${f.q ? 'Search results' : { all: 'All games', ready: 'Installed', not: 'Not installed', hidden: 'Hidden', missing: 'Owned, not backed up yet' }[f.show]}</h2><small>${plural(shown.length, 'game')}${plain ? `, ${inst} installed` : ''}</small>${on.map(([t, off]) => html`<button class="chip" key=${t} title="Remove this filter" onClick=${() => set({ filter: { ...f, ...off } })}>${t}<${Icon} n="x" s=${11} /></button>`)}${on.length > 0 && html`<button class="link" onClick=${() => set({ filter: { ...f, ...EMPTY, show: SHOWN[f.show] ? 'all' : f.show } })}>Clear</button>`}<span class="grow"></span>
+    <section><div class="bar-h"><h2>${f.q ? 'Search results' : { all: 'All games', ready: 'Installed', not: 'Not installed', hidden: 'Hidden', missing: 'Owned, not backed up yet' }[f.show]}</h2><small>${plural(shown.length, 'game')}${plain ? `, ${inst} installed` : ''}</small>${on.map(([t, off]) => html`<button class="chip" key=${t} title="Remove this filter" onClick=${() => set({ filter: { ...f, ...off } })}>${t}<${Icon} n="x" s=${11} /></button>`)}${on.length > 0 && html`<button class="link" onClick=${() => set({ filter: { ...f, ...EMPTY, os: firstLinux(f) ? f.os : [], show: SHOWN[f.show] ? 'all' : f.show } })}>Clear</button>`}${s.linux && s.games.some(isLinux) && html`<div class="seg sys" role="group" aria-label="Which games"><button aria-pressed=${firstLinux(f)} class=${firstLinux(f) ? 'on' : ''} onClick=${() => system(['Linux'])}>Linux games</button><button aria-pressed=${!f.os.length} class=${!f.os.length ? 'on' : ''} onClick=${() => system([])}>Windows games too</button></div>`}<span class="grow"></span>
       <button class="btn ${s.panel ? 'lit' : ''}" aria-expanded=${s.panel} onClick=${() => set({ panel: !s.panel })}><${Icon} n="funnel" s=${13} />Filter</button><label class="inl">Sort by<select value=${sort} onChange=${e => call('set', { sort: e.target.value })}>${Object.entries(SORT).map(([k, v]) => html`<option value=${k} selected=${sort === k}>${v}</option>`)}</select></label><button class="icon-btn ${rev ? 'lit' : ''}" title="Reverse the order" aria-label="Reverse the order" aria-pressed=${rev} onClick=${() => call('set', { sortRev: !rev })}><${Icon} n="flip" s=${15} /></button><input type="range" aria-label="Cover size" title="Cover size" min="100" max="230" value=${cs} style="--p:${(cs - 100) / 1.3}%" onInput=${e => size_(+e.target.value)} /></div>
       ${s.panel && html`<${FilterPanel} />`}
       <div class="grid">${shown.map(g => html`<${Cover} key=${g.key} g=${g} />`)}</div>${!shown.length && s.ready && html`<p class="dim">${f.q ? `Nothing matches “${f.q}”.` : 'Nothing here right now.'}</p>`}</section></div>`;
@@ -116,11 +123,11 @@ function Graph({ h }) {
   const m = Math.max(...h, 1), n = 90, pts = h.map((v, i) => `${((n - h.length + i) / (n - 1)) * 100},${38 - (v / m) * 34}`);
   return html`<div class="graph"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polygon points=${`${((n - h.length) / (n - 1)) * 100},40 ${pts.join(' ')} 100,40`} /><polyline points=${pts.join(' ')} vector-effect="non-scaling-stroke" /></svg></div>`;
 }
-const JOB = { install: 'Install', uninstall: 'Uninstall', verify: 'Verify', checkbackup: 'Backup check' };
+const JOB = { install: 'Install', fetch: 'Installer files', uninstall: 'Uninstall', verify: 'Verify', checkbackup: 'Backup check' };
 function JobRow({ j }) {
   const g = gameOf(j.key), s = useStore(), act = j.state === 'active', can = act && (j.phase === 'copy' || (j.lane === 'check' && j.phase === 'check')), r = j.result;
   const problems = j.type === 'verify' && r ? r.missing.length + r.changed.length : j.type === 'checkbackup' && r ? r.bad.length + r.gone.length : 0;
-  const text = j.state === 'done' ? (j.type === 'verify' ? (problems ? `${plural(problems, 'file')} need repair` : `All ${r.files} files are fine`) : j.type === 'checkbackup' ? (problems ? `${plural(problems, 'file')} with a problem` : `All ${r.files} files are good`) : j.type === 'uninstall' ? 'Removed' : 'Ready to play') : j.state === 'error' ? j.error : phase(j);
+  const text = j.state === 'done' ? (j.type === 'verify' ? (problems ? `${plural(problems, 'file')} need repair` : `All ${r.files} files are fine`) : j.type === 'checkbackup' ? (problems ? `${plural(problems, 'file')} with a problem` : `All ${r.files} files are good`) : j.type === 'uninstall' ? 'Removed' : j.type === 'fetch' ? `Downloaded to ${j.dir}` : 'Ready to play') : j.state === 'error' ? j.error : phase(j);
   return html`<div class="job ${j.state} ${act ? 'live' : ''}"><button class="j-art" aria-label=${j.title} onClick=${() => g && openGame(g.key)}><${Img} src=${g && (g.art.wide || g.art.hero)} fallback=${html`<${Icon} n="shield" s=${20} />`} /></button>
     <div class="j-main"><b>${j.title}</b><small>${j.label || JOB[j.type]}${j.state === 'done' ? `, ${ago(j.finished)}` : ''}</small><p class=${j.state === 'error' ? 'bad-t' : problems ? 'warn-t' : ''}>${text}${act && j.phase === 'copy' ? `, ${size(j.done)} of ${size(j.total)}${eta(j) ? `, ${eta(j)}` : ''}` : ''}${act && j.phase === 'install' ? `, about ${pct(j)}%. This part can take a while.` : ''}${act && j.phase === 'check' && j.total ? `, ${pct(j)}%` : ''}</p>
       ${['active', 'paused'].includes(j.state) && j.total > 0 && html`<span class="jbar ${j.phase}"><i style="width:${pct(j)}%"></i></span>`}
@@ -129,6 +136,7 @@ function JobRow({ j }) {
     <div class="j-act">${j.state === 'error' && html`<button class="btn primary" onClick=${() => call('job', 'retry', j.id)}>Retry</button>${j.hint === 'manual' && html`<button class="btn" onClick=${() => call('job', 'retry', j.id, true)}>Run the installer window</button>`}`}
       ${j.state === 'done' && j.type === 'verify' && problems > 0 && html`<button class="btn" onClick=${() => call('repair', j.key)}>Repair</button>`}
       ${j.state === 'done' && j.type === 'install' && g && g.installed && !g.running && html`<button class="btn go" onClick=${() => play(j.key)}>Play</button>`}
+      ${j.state === 'done' && j.type === 'fetch' && html`<button class="btn" onClick=${() => call('openFetched', j.id)}>Open folder</button>`}
       ${can && html`<button class="icon-btn" title="Pause" aria-label="Pause" onClick=${() => call('job', 'pause', j.id)}><${Icon} n="pause" /></button>`}
       ${j.state === 'paused' && html`<button class="icon-btn" title="Resume" aria-label="Resume" onClick=${() => call('job', 'resume', j.id)}><${Icon} n="play" /></button>`}
       ${j.state === 'queued' && s.jobs.filter(x => x.state === 'queued').indexOf(j) > 0 && html`<button class="btn" onClick=${() => call('job', 'top', j.id)}>Do next</button>`}
@@ -185,7 +193,7 @@ function Settings() {
         <h3 class="own-h">Your own GOG games too</h3><p class="dim">Have your own GOG account? Back it up with gogrepoc on this computer, then add that folder. Your games show up next to the server's. Only you see them.</p>${c.mine.length > 0 && html`<ul class="paths act">${c.mine.map(d => html`<li><span>${d}${s.offline.includes(d) ? html` <b class="warn-t">can't be reached</b>` : html` <small>${plural(s.games.filter(g => g.own).length, 'game')}</small>`}</span><button class="icon-btn" aria-label=${`Remove ${d}`} onClick=${() => sv({ mine: c.mine.filter(x => x !== d) })}><${Icon} n="x" s=${13} /></button></li>`)}</ul>`}<div class="row"><button class="btn" onClick=${() => folder('Pick the folder with your own GOG games', d => sv({ mine: [...new Set([...c.mine, d])] }))}>Add my own GOG folder…</button></div>`}
       ${c.mode !== 'server' && html`${rows(c.roots, 'roots', d => s.offline.includes(d) && html` <b class="warn-t">can't be reached</b>`)}<div class="row"><button class="btn" onClick=${() => folder('Pick a GOG backup folder', d => sv({ roots: [...new Set([...c.roots, d])], mode: 'folder' }))}>Add folder…</button>${c.roots.length > 0 && html`<button class="btn" disabled=${s.scan && s.scan.busy && !s.scan.quiet} onClick=${() => call('rescan')}><${Icon} n="refresh" s=${14} />Look for new games</button><button class="btn" onClick=${() => confirm('Check the whole backup?', html`<p>This reads every file in your backup over the network and compares it with GOG's checksums. It can take many hours. You can pause it.</p>`, 'Start', () => { call('checkBackup', '*'); go('downloads'); })}><${Icon} n="shield" s=${14} />Check every backup file</button>`}</div>`}
       ${s.warnings.map(w => html`<p class="warn-t">${w}</p>`)}<${Toggle} on=${!c.hideMissing} set=${v => sv({ hideMissing: !v })} label="Also list games I own that aren't backed up yet" /></section>
-    <section><h2>Where games install</h2>${s.linux && html`<p class=${s.linux.wine ? 'dim' : 'warn-t'}>${s.linux.wine ? 'Windows games run through Wine, in a place of their own.' : html`Windows games need Wine to run on Linux. ${s.linux.how ? html`Open a terminal and run: <span class="sel">${s.linux.how}</span>` : 'Install “wine” with your software manager.'}`}</p>`}${rows(c.libraries, 'libraries', d => sp[d] && html` <small>${sp[d].free == null ? 'drive not found' : size(sp[d].free) + ' free'}</small>`)}<div class="row"><button class="btn" onClick=${() => folder('Pick a folder for your games', d => sv({ libraries: [...new Set([...c.libraries, d])] }))}>Add location…</button></div>
+    <section><h2>Where games install</h2>${s.linux && html`<p class=${s.linux.wine ? 'dim' : 'warn-t'}>${s.linux.wine ? 'Windows games run through Wine, in a place of their own.' : html`Windows games need Wine to run on Linux. ${s.linux.how ? html`Open a terminal and run: <span class="sel">${s.linux.how}</span>` : 'Install “wine” with your software manager.'}`} <button class="link" onClick=${() => call('linuxHelp')}>How Windows games work on Linux</button></p>`}${rows(c.libraries, 'libraries', d => sp[d] && html` <small>${sp[d].free == null ? 'drive not found' : size(sp[d].free) + ' free'}</small>`)}<div class="row"><button class="btn" onClick=${() => folder('Pick a folder for your games', d => sv({ libraries: [...new Set([...c.libraries, d])] }))}>Add location…</button></div>
       <label class="field short">Preferred language<select value=${c.lang} onChange=${e => sv({ lang: e.target.value })}>${['English', 'Deutsch', 'español', 'français', 'italiano', 'polski', 'português', 'русский', '日本語'].map(l => html`<option value=${l} selected=${c.lang === l}>${l}</option>`)}</select></label></section>
     <section><h2>Offline copy</h2><p>${!s.pics ? 'Checking what is saved…' : s.pics.have >= s.pics.total && !s.pics.busy ? html`<b>Everything is saved on this computer.</b> ${s.pics.have.toLocaleString()} pictures, plus the About text, details and patch notes for ${plural(s.pics.games || s.games.length, 'game')}.` : `${s.pics.have.toLocaleString()} of ${s.pics.total.toLocaleString()} pictures saved${s.pics.busy ? '…' : (c.mode === 'server' ? '. The rest will be copied when the server is reachable.' : '. The rest will be saved next time there is internet.')}`}</p>
       <div class="row"><button class="btn" disabled=${s.pics && s.pics.busy} onClick=${() => call('keepOffline')}>Save anything missing now</button></div></section>
@@ -202,6 +210,7 @@ function Settings() {
 function App() {
   const s = useStore(), p = s.page, main = useRef();
   useEffect(() => { main.current.scrollTop = 0; }, [p.name, p.key]);
+  const sys = JSON.stringify(s.filter.os); useEffect(() => { if (s.linux && s.ready && sys !== JSON.stringify(s.settings.osFilter)) call('set', { osFilter: s.filter.os }); }, [sys]);
   return html`<${Top} /><div class="body"><${Side} /><main ref=${main}>${p.name === 'game' ? html`<${GamePage} k=${p.key} />` : p.name === 'downloads' ? html`<${Downloads} />` : p.name === 'profile' ? html`<${Profile} />` : p.name === 'extras' ? html`<${Extras} />` : p.name === 'settings' ? html`<${Settings} />` : html`<${Home} />`}</main></div><${Player} /><${Modals} />${s.menu && html`<${Menu} ...${s.menu} />`}<div class="toasts ${s.player ? 'up' : ''}" aria-live="polite">${s.toasts.map(t => html`<div key=${t.id} class="toast ${t.kind}">${t.text}</div>`)}</div>`;
 }
 
@@ -216,4 +225,4 @@ addEventListener('keydown', e => {
   else if (k === K.shot && !store.games.some(g => g.running)) { e.preventDefault(); toast(`${keyName(k)} takes a screenshot while you’re playing a game you started from UnderGOG.`); }
 });
 addEventListener('mouseup', e => { if (e.button === 3) back(); });
-call('state').then(v => { if (v) set({ ...prep(v), ready: true }); render(html`<${App} />`, document.getElementById('app')); });
+call('state').then(v => { if (v) set({ ...prep(v), ready: true, filter: { ...store.filter, os: v.linux ? v.settings.osFilter || ['Linux'] : [] } }); render(html`<${App} />`, document.getElementById('app')); });

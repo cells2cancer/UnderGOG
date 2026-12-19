@@ -318,7 +318,7 @@ function boot() {
     refreshArt: async key => { if (lib.remote && !(key && lib.get(key).own)) return lib.mirror(); if (key) { const g = lib.get(key); await meta.fetchMeta(g, { force: true, altId: lib.idsOf(g)[0] }); lib.push(); lib.keepOffline(); } else lib.keepOffline(true); },
     keepOffline: () => { lib.keepOffline(); },
     set: async patch => {
-      const allow = ['mode', 'roots', 'mine', 'libraries', 'lang', 'closeToTray', 'startWithWindows', 'autoSaveBackup', 'saveStore', 'shotDir', 'coverSize', 'sort', 'sortRev', 'notify', 'hideMissing', 'volume', 'guides'];
+      const allow = ['mode', 'roots', 'mine', 'libraries', 'lang', 'closeToTray', 'startWithWindows', 'autoSaveBackup', 'saveStore', 'shotDir', 'coverSize', 'sort', 'sortRev', 'notify', 'hideMissing', 'volume', 'guides', 'osFilter'];
       const p = Object.fromEntries(Object.entries(patch).filter(([k]) => allow.includes(k)));
       await lib.setSettings(p);
       if ('startWithWindows' in p && !U.isWin) await linux.autostart(p.startWithWindows, 'undergog', { name: 'UnderGOG', icon: path.join(path.dirname(process.execPath), 'icon.png') });
@@ -334,6 +334,7 @@ function boot() {
       await lib.setSettings({ keys: { ...lib.settings.keys, [name]: combo || '' } }); if (lib.running.size) watchKeys();
     },
     openShots: async () => { await fsp.mkdir(shotRoot(), { recursive: true }); const e = await shell.openPath(shotRoot()); if (e) throw new Error(e); },
+    linuxHelp: async () => { const f = path.join(data, 'Games on Linux.html'); await fsp.writeFile(f, await fsp.readFile(path.join(__dirname, '..', 'renderer', 'guide', 'linux.html'))); const e = await shell.openPath(f); if (e) throw new Error(e); },
     guide: async () => { const f = path.join(data, 'UnderGOG guide.html'); await fsp.writeFile(f, await fsp.readFile(path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'))); const e = await shell.openPath(f); if (e) throw new Error(e); },
     // ---- game guides ----
     gameGuide: (key, part) => openGuide(key, part),
@@ -400,28 +401,36 @@ function boot() {
 
     plan: async key => {                             // everything the Install window needs
       const g = lib.get(key), off = lib.offline.includes(g.root), inst = lib.installOf(g);
-      const langs = [...new Set(g.installers.map(u => u.lang).filter(Boolean))];
-      const units = await Promise.all(g.installers.map(async u => {
-        const c = u.incomplete ? null : await lib.contents(g, u).catch(() => null);
-        return { name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, isize: c ? c.size : null, incomplete: u.incomplete, installed: lib.unitInstalled(g, u), rec: (lib.st(key).installedFrom || []).some(r => r.name === u.name) };
+      const src = U.isWin ? g.installers : [...(g.others || []).filter(u => u.os === 'linux'), ...g.installers];
+      const langs = [...new Set(src.map(u => u.lang).filter(Boolean))];
+      const units = await Promise.all(src.map(async u => {
+        const c = u.incomplete || u.os ? null : await lib.contents(g, u).catch(() => null);
+        return { name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, os: u.os || 'windows', size: u.size, isize: c ? c.size : null, incomplete: u.incomplete, installed: !u.os && lib.unitInstalled(g, u), rec: (lib.st(key).installedFrom || []).some(r => r.name === u.name) };
       }));
       const libs = await Promise.all(lib.settings.libraries.map(async d => ({ dir: d, ...(await U.freeSpace(d)) })));
-      return { units, libs, langs, lang: lib.settings.lang, folder: U.safeName(g.title), offline: off, path: inst ? inst.path : null };
+      return { units, libs, langs, lang: lib.settings.lang, folder: U.safeName(g.title), wine: U.isWin || !!linux.wine(), native: !!(inst && inst.native), onGog: !U.isWin && !src.some(u => u.os) && ((meta.peek(key) || {}).os || []).includes('linux'), offline: off, path: inst ? inst.path : null };
     },
     install: async (key, o) => {
       const g = lib.get(key), inst = lib.installOf(g);
       if (!o.units || !o.units.length) throw new Error('Nothing selected to install.');
       if (!g.backedUp) throw new Error('To install this, connect to your server or pick your GOG folder in Settings.');
-      const order = g.installers.map(u => u.name);
+      const order = lib.all(g).map(u => u.name), native = o.units.every(n => lib.unit(g, n).os === 'linux'); if (!native && o.units.some(n => lib.unit(g, n).os)) throw new Error('Pick either the Linux version or the Windows version.');
       const units = o.units.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)); units.forEach(n => lib.unit(g, n));
       const libDir = inst ? path.dirname(inst.path) : o.lib;
       if (!inst && !lib.settings.libraries.includes(libDir)) throw new Error('Pick an install location first.');
-      return jobs.add({ type: 'install', key, title: g.title, units, lib: libDir, dir: inst ? inst.path : path.join(libDir, U.safeName(g.title)), silent: o.silent !== false, shortcut: !!o.shortcut, startMenu: !!o.startMenu, label: o.label || null });
+      return jobs.add({ type: 'install', native, key, title: g.title, units, lib: libDir, dir: inst ? inst.path : path.join(libDir, U.safeName(g.title)), silent: o.silent !== false, shortcut: !!o.shortcut, startMenu: !!o.startMenu, label: o.label || null });
     },
+    // Only the installer files, in a folder per game. What happens with them after that is up to the person.
+    fetch: (key, o) => {
+      const g = lib.get(key); if (!o.units || !o.units.length) throw new Error('Nothing selected to download.'); if (!g.backedUp) throw new Error('To download this, connect to your server or pick your GOG folder in Settings.');
+      if (!lib.settings.libraries.includes(o.lib)) throw new Error('Pick a location first.'); o.units.forEach(n => lib.unit(g, n));
+      return jobs.add({ type: 'fetch', key, title: g.title, units: o.units, lib: o.lib, dir: path.join(o.lib, 'Installers', U.safeName(g.title)) });
+    },
+    openFetched: async id => { const j = jobs.find(id), e = j && j.result && (await shell.openPath(j.result.path)); if (e) throw new Error('That folder can’t be opened. It may have been moved.'); },
     uninstall: key => jobs.add({ type: 'uninstall', key, title: lib.get(key).title }),
     verify: key => jobs.add({ type: 'verify', key, title: lib.get(key).title }),
     repair: key => { const g = lib.get(key); if (!g.backedUp) throw new Error('To repair this, connect to your server or pick your GOG folder in Settings.'); const v = lib.st(key).verify, inst = lib.installOf(g); if (!v || !inst) throw new Error('Verify the game first.'); return jobs.add({ type: 'install', key, title: g.title, units: v.units, lib: path.dirname(inst.path), dir: inst.path, silent: true, label: 'Repair' }); },
-    update: key => { const g = lib.get(key), inst = lib.installOf(g), u = lib.updateFor(g); if (!u || !inst) throw new Error('Already up to date.'); const rec = lib.st(key).installedFrom; const units = g.installers.filter(x => x.name === u.unit || (x.kind !== 'patch' && rec.some(r => r.desc === x.desc && r.lang === x.lang))).map(x => x.name); return jobs.add({ type: 'install', key, title: g.title, units, lib: path.dirname(inst.path), dir: inst.path, silent: true, label: 'Update' }); },
+    update: key => { const g = lib.get(key), inst = lib.installOf(g), u = lib.updateFor(g); if (!u || !inst) throw new Error('Already up to date.'); const rec = lib.st(key).installedFrom; const was = (rec[0] || {}).os || 'windows', units = lib.all(g).filter(x => (x.os || 'windows') === was).filter(x => x.name === u.unit || (x.kind !== 'patch' && rec.some(r => r.desc === x.desc && r.lang === x.lang))).map(x => x.name); return jobs.add({ type: 'install', native: was === 'linux', key, title: g.title, units, lib: path.dirname(inst.path), dir: inst.path, silent: true, label: 'Update' }); },
     checkBackup: key => jobs.add({ type: 'checkbackup', key, title: key === '*' ? 'Whole backup' : lib.get(key).title }),
     job: (op, id, x) => { if (!['pause', 'resume', 'cancel', 'top', 'retry', 'clearDone'].includes(op)) return; return jobs[op](id, x); },
 
@@ -435,7 +444,7 @@ function boot() {
     },
     shortcut: async key => { await shortcut(key); toast('Shortcut added to your desktop.'); },
     locate: async key => {
-      const r = await dialog.showOpenDialog(win1, { title: 'Pick the program that starts the game', properties: ['openFile'], filters: [{ name: 'Programs', extensions: ['exe', 'bat', 'lnk'] }] });
+      const r = await dialog.showOpenDialog(win1, { title: 'Pick the program that starts the game', properties: ['openFile'], ...(U.isWin ? { filters: [{ name: 'Programs', extensions: ['exe', 'bat', 'lnk'] }] } : {}) });
       if (r.canceled) return false;
       lib.st(key).manual = { exe: r.filePaths[0], path: path.dirname(r.filePaths[0]) }; await lib.saveState(); await lib.refreshInstalled(); return true;
     },
@@ -504,6 +513,7 @@ function boot() {
       runSetups,
       done: async j => {
         if (j.type === 'install') { if (j.shortcut) await shortcut(j.key).catch(() => {}); notify(`${j.title} is ready to play`, j.label === 'Repair' ? 'Repair finished.' : 'Install finished.', j.key); toast(`${j.title} is ready to play.`); if (j.label === 'Repair') jobs.add({ type: 'verify', key: j.key, title: j.title }); }
+        if (j.type === 'fetch') { toast(`${j.title} is downloaded. It’s in ${j.dir}.`); notify(`${j.title} is downloaded`, j.dir, j.key); }
         if (j.type === 'uninstall') toast(j.result && j.result.left ? `${j.title} was removed. Some files it made (often saves) were left in its folder.` : `${j.title} was removed.`);
         if (j.type === 'verify' && j.result) { const n = j.result.missing.length + j.result.changed.length; toast(n ? `${j.title}: ${n} file${n === 1 ? ' needs' : 's need'} repair.` : `${j.title}: all ${j.result.files} files are fine.`, n ? 'warn' : 'ok'); notify(j.title, n ? `${n} files need repair.` : 'All files are fine.', j.key); }
         if (j.type === 'checkbackup' && j.result) { const n = j.result.bad.length + j.result.gone.length; toast(n ? `${n} backup file${n === 1 ? ' has' : 's have'} a problem. See Downloads.` : 'Backup files are all good.', n ? 'warn' : 'ok'); }

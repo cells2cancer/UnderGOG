@@ -1,19 +1,19 @@
 {
-  "version": "2.4.0",
-  "file": "undergog-2.4.0.asar",
-  "size": 3367802,
-  "sha256": "1a80c0c930791d9a11c2edeac08066f70dec07234d67a14637676229809b88ec",
+  "version": "2.5.0",
+  "file": "undergog-2.5.0.asar",
+  "size": 3548399,
+  "sha256": "7e689b23307e37c3850dba3a6c0d32d0e1fd01fd09663aedd9745796c4a959d2",
   "needs": "2.1.0",
   "setups": [
     {
       "file": "UnderGOG-Linux.run",
-      "size": 89644106,
-      "sha256": "697dc2be7718a31a2861f2696de1cdf6d0eb9f2b3ad25b731fea6ddafccb8a72"
+      "size": 89651574,
+      "sha256": "065d6fb4b8762bb47d1a0aaadc5074fa039042ac7965e07d77a3205c7d362cc1"
     },
     {
       "file": "UnderGOG-Server-Linux.run",
-      "size": 89637833,
-      "sha256": "eec2600f9e8f3d89208a46ab8dfb9fc6bc44459f56065e8087e284d8c4b964ff"
+      "size": 89634757,
+      "sha256": "61b6f1b995a4ae3342173c55b65d081e1142a130fd5e930bf7c19bced2a944c0"
     },
     {
       "file": "UnderGOG-Server-Setup.exe",
@@ -27,8 +27,10 @@
     }
   ],
   "notes": [
-    "A Linux version of the app and the server",
-    "Filters look like buttons, and you can filter by system: Windows, Mac or Linux",
-    "Saved game details show up right away while new ones are being fetched"
+    "On Linux, the games with a real Linux version show first. One click shows the Windows games too.",
+    "Linux versions install and play without Wine, when your backup has them.",
+    "UnderGOG Server has a button that adds the Linux versions to your GOG backup.",
+    "Only download: saves the installer files and stops there, so you can set a game up yourself.",
+    "A page about playing on Linux: Wine, Proton, other launchers, and fixes."
   ]
 }

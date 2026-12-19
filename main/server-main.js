@@ -13,7 +13,7 @@ if (!app.requestSingleInstanceLock()) { settled(app.getPath('userData')); app.qu
 
 function boot() {
   app.setAppUserModelId('app.undergog.server');
-  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep');
+  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), linuxget = require('./linuxget');
   const { Library } = require('./library'), { Jobs } = require('./jobs'), { Server, makeCode } = require('./server'), lan = require('./net'), { Updates, PAGE, HOME } = require('./updates'); let upd = null;
   const linux = require('./linux'), headless = app.commandLine.getSwitchValue('ozone-platform') === 'headless';
   const data = app.getPath('userData'), icon = path.join(__dirname, '..', 'assets', U.isWin ? 'server.ico' : 'server.png');
@@ -46,7 +46,7 @@ function boot() {
     const v = lib.view(), real = v.games.filter(g => g.backedUp), root = lib.settings.roots[0] || null;
     return {
       name: cfg.name, code: cfg.code, address: srv && srv.port ? `${lan.myAddress()}${srv.port === lan.PORT ? '' : ':' + srv.port}` : null, web: srv && srv.port ? lan.addresses().map(ip => `http://${ip}:${srv.port}`) : [], host: os.hostname(), problem, root, offline: lib.offline.length > 0, warnings: lib.warnings,
-      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, guides: guides.status(lib.games), wikis: wikis.view(), keep: keep.view(), jobs: jobs.view(), bat: lib.bat || null,
+      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, guides: guides.status(lib.games), wikis: wikis.view(), keep: keep.view(), jobs: jobs.view(), bat: lib.bat || null, lin: linuxGames(),
       devices: cfg.devices.map(({ id, name, at, seen }) => ({ id, name, at, seen })), active: srv ? srv.downloads() : [], startWithWindows: cfg.startWithWindows, linux: !U.isWin, version: app.getVersion(), update: upd ? upd.view() : null,
     };
   };
@@ -58,6 +58,10 @@ function boot() {
     push();
   }
   async function findBat() { const r = lib.settings.roots[0]; lib.bat = null; if (r) { const l = (await fsp.readdir(r).catch(() => [])).filter(f => (U.isWin ? /\.(bat|cmd)$/i : /\.sh$/i).test(f)); if (l.length === 1) lib.bat = path.join(r, l[0]); } push(); }
+
+  // Games GOG also sells for Linux, and how many of those Linux versions the backup already holds.
+  const linuxMissing = () => lib.games.filter(g => g.backedUp && !g.own && /^\d+$/.test(String(g.id)) && ((meta.peek(g.key) || {}).os || []).includes('linux') && !(g.others || []).some(u => u.os === 'linux')).map(g => ({ id: g.id, title: g.title, size: meta.peek(g.key).lin || 0 }));
+  const linuxGames = () => { const m = linuxMissing(); return { have: lib.games.filter(g => (g.others || []).some(u => u.os === 'linux')).length, missing: m.length, size: m.reduce((n, g) => n + g.size, 0) }; };
 
   // The same as double-clicking it: its own window, started from its own folder.
   async function runBat(f) {
@@ -93,6 +97,8 @@ function boot() {
     rescan: async () => { const had = new Set(lib.games.filter(g => g.backedUp).map(g => g.key)); if (lib.scanning) await lib.scanning; await findBat(); await lib.scan(); if (lib.offline.length) throw new Error('That folder can’t be opened right now.'); return { fresh: lib.games.filter(g => g.backedUp && !had.has(g.key)).length, games: lib.games.filter(g => g.backedUp).length }; },
     openFolder: async () => { const e = await shell.openPath(lib.settings.roots[0]); if (e) throw new Error('Windows could not open that folder.'); },
     runBackup: async () => { if (!lib.bat) throw new Error('There is no backup file to run in that folder.'); await runBat(lib.bat); },
+    linuxLook: async () => { const games = linuxMissing(), p = lib.bat ? await linuxget.plan(lib.bat, games.map(g => g.id)) : { why: 'nofile' }; return { games, bat: lib.bat, why: p.why || null, changes: p.changes || [], free: (await U.freeSpace(lib.settings.roots[0])).free }; },
+    linuxAdd: async () => { const ids = linuxMissing().map(g => g.id); if (!lib.bat || !ids.length) throw new Error('There is nothing to add.'); const r = await linuxget.apply(lib.bat, ids, data); await runBat(r.once); },
     checkBackup: () => { jobs.add({ type: 'checkbackup', key: '*', title: 'Whole backup' }); },
     job: (op, id) => { if (['pause', 'resume', 'cancel'].includes(op)) return jobs[op](id); },
     newCode: async () => { cfg.code = makeCode(); await save(); push(); },

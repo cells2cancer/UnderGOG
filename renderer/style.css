@@ -195,3 +195,4 @@ h3 small{font-weight:400;margin-left:6px}
 .xrow.wikirow .xname small{display:block;font-weight:400;font-size:12px;color:var(--dim)}.xrow.wikirow .jbar{display:block;height:4px;margin:0 12px 9px}.xrow.wikirow .jbar i{display:block;height:100%;background:var(--lamp);border-radius:2px}.xrow.wikirow .link{padding-right:8px}
 .modal p+p{margin-top:9px}
 .keepbar{max-width:420px}.keepbar i{background:var(--lamp)}.kfound{background:#2b2147;border-radius:8px;padding:14px 16px;text-align:left;max-width:560px}.empty .kfound{margin-bottom:18px}
+.seg.ver{margin-bottom:12px}.seg.ver+.dim,.modal-body>.dim+.units{margin-top:10px}.seg.sys{margin-left:6px}pre.text.was{opacity:.6;text-decoration:line-through}.modal pre.text{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}

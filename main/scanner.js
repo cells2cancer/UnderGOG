@@ -87,11 +87,18 @@ async function scanGameDir(root, dir, folder, meta) {
   meta = meta || { id: null, title: pretty(folder.replace(/_game$/, '')), files: [], extras: [], dlcTitles: [], serials: {} };
 
   const known = new Map();
-  for (const r of meta.files) if (r.file) known.set(lower(r.file), r);
+  for (const r of [...meta.files, ...(meta.others || [])]) if (r.file) known.set(lower(r.file), r);
   const knownX = new Map();
   for (const r of meta.extras) if (r.file) knownX.set(lower(r.file), r);
 
-  const { packs, rest } = groupPackages(all.filter(f => !f.name.startsWith('!')));
+  // Linux and Mac versions are kept apart, so a Windows computer never tries to run one.
+  const osOf = f => { const m = known.get(lower(f.name)), e = path.extname(lower(f.name)); return e === '.sh' && (m || f.size > 1e5) ? 'linux' : /^\.(dmg|pkg)$/.test(e) ? 'osx' : null; };
+  const others = all.filter(f => !f.name.startsWith('!') && osOf(f)).map(f => {
+    const m = known.get(lower(f.name)) || {}, u = { name: f.name, os: osOf(f), desc: cleanDesc(m.desc) || pretty(f.name.replace(/\.\w+$/, '').replace(/^gog_/i, '')), version: m.version || null, lang: m.lang || '', files: [{ rel: f.rel, name: f.name, size: f.size, md5: m.md5 || null, want: m.size || null }], size: f.size, missing: [] };
+    u.kind = classify({ name: f.name, desc: m.desc }, meta, meta.title); if (u.kind === 'setup' && f.sub && /dlc/.test(f.sub)) u.kind = 'dlc'; u.incomplete = !!(m.size && m.size !== f.size); return u;
+  });
+  for (const os of ['linux', 'osx']) { const l = others.filter(u => u.os === os); if (l.length && !l.some(u => u.kind === 'base')) (l.filter(u => u.kind === 'setup').sort((a, b) => b.size - a.size)[0] || l[0]).kind = 'base'; }
+  const { packs, rest } = groupPackages(all.filter(f => !f.name.startsWith('!') && !osOf(f)));
   const installers = packs.map(p => {
     const m = known.get(lower(p.name)) || {};
     const u = {
@@ -117,7 +124,7 @@ async function scanGameDir(root, dir, folder, meta) {
     return { name: f.name, rel: f.rel, title: m.desc ? m.desc.charAt(0).toUpperCase() + m.desc.slice(1) : pretty(f.name), size: f.size, md5: m.md5 || null, want: m.size || null, type: extraType(f.name, m.desc, m.type) };
   });
 
-  if (!installers.length && !extras.length && !meta.id) return null;
+  if (!installers.length && !others.length && !extras.length && !meta.id) return null;
   let serials = meta.serials || {};
   if (!Object.keys(serials).length && names.includes('!serial.txt')) {
     const t = await fsp.readFile(path.join(dir, '!serial.txt'), 'utf8').catch(() => '');
@@ -127,9 +134,9 @@ async function scanGameDir(root, dir, folder, meta) {
     key: folder, id: meta.id, title: meta.title, slug: meta.slug || folder, root, dir, genre: meta.genre || '', store: meta.store || null, forum: meta.forum || null,
     release: meta.release || null, image: meta.image || null, bg: meta.bg || null, rating: meta.rating || 0,
     changelog: meta.changelog || '', changelogText: meta.changelogText || '', serials, dlcTitles: meta.dlcTitles || [],
-    installers, extras, localBg: subs.includes('!images') ? await firstImage(path.join(dir, '!images')) : null,
+    installers, others, extras, localBg: subs.includes('!images') ? await firstImage(path.join(dir, '!images')) : null,
     size: installers.reduce((a, i) => a + i.size, 0) + extras.reduce((a, i) => a + i.size, 0),
-    added: Math.max(0, ...all.map(f => f.mtime || 0)), backedUp: installers.length > 0 || extras.length > 0,
+    added: Math.max(0, ...all.map(f => f.mtime || 0)), backedUp: installers.length > 0 || others.length > 0 || extras.length > 0,
   };
 }
 

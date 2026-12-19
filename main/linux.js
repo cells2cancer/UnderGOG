@@ -49,9 +49,18 @@ async function inFolder(dir) {
   for (const id of await fsp.readdir('/proc').catch(() => [])) {
     if (!/^\d+$/.test(id) || +id === process.pid) continue;
     const c = (await fsp.readFile(`/proc/${id}/cmdline`, 'utf8').catch(() => '')).replace(/\0/g, ' ').trim(); if (!c) continue;
-    const low = c.toLowerCase().replace(/\\/g, '/'); if (!/\.(exe|com|bat)\b/.test(low) && !low.startsWith(a)) continue;
-    if (low.includes(a) || ((await fsp.readlink(`/proc/${id}/cwd`).catch(() => '')).toLowerCase() + '/').startsWith(a)) ids.push(+id);
+    const low = c.toLowerCase().replace(/\\/g, '/'); if (!/\.(exe|com|bat)\b/.test(low) && !low.startsWith(a) && !/^(\.{0,2}\/|(ba|da)?sh \.?\/)/.test(low)) continue;
+    if (low.includes(a) || (await fsp.readlink(`/proc/${id}/exe`).catch(() => '')).toLowerCase().startsWith(a) || ((await fsp.readlink(`/proc/${id}/cwd`).catch(() => '')).toLowerCase() + '/').startsWith(a)) ids.push(+id);
   }
   return ids;
 }
-module.exports = { which, wine, how, needWine, autostart, shortcut, terminal, firewall, inFolder };
+// GOG's own Linux installers: a script with the game inside. These are the options its quiet mode understands.
+const runInstaller = (file, dir) => new Promise((ok, no) => {
+  const p = spawn('bash', [file, '--nox11', '--', '--i-agree-to-all-licenses', '--noreadme', '--nooptions', '--noprompt', '--destination', dir], { cwd: path.dirname(file), stdio: ['ignore', 'ignore', 'pipe'] });
+  let e = ''; p.stderr.on('data', d => { e = (e + d).slice(-2000); }); p.on('error', no); p.on('exit', c => ok({ code: c ?? 1, err: e.trim().split('\n').pop() || '' }));
+});
+// Menu and desktop entries the game's installer made for itself.
+async function dropEntries(dir) {
+  for (const d of [path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'applications'), path.join(os.homedir(), 'Desktop')]) for (const n of await fsp.readdir(d).catch(() => [])) if (/\.desktop$/.test(n)) { const f = path.join(d, n); if ((await fsp.readFile(f, 'utf8').catch(() => '')).includes(dir + '/')) await fsp.rm(f, { force: true }); }
+}
+module.exports = { runInstaller, dropEntries, which, wine, how, needWine, autostart, shortcut, terminal, firewall, inFolder };
