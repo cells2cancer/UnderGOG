@@ -49,6 +49,8 @@ class Updates {
   }
   async fetch() {
     if (this.state.at !== 'found') return this.state;
+    // What was found hours ago may have been replaced since, so ask again right before downloading.
+    await this.check().catch(() => {}); if (this.state.at !== 'found') return this.state;
     const j = this.info, was = this.state, f = path.join(this.root, j.version + '.asar'), t = f + '.part';
     this.put({ ...was, at: 'loading', p: 0 });
     try {

@@ -1,8 +1,8 @@
 {
-  "version": "2.5.2",
-  "file": "undergog-2.5.2.asar",
-  "size": 5113985,
-  "sha256": "d49ead1f56b4884b0c3fb36411426b9e0e4e78c962faa15ab4671e21a528c77f",
+  "version": "2.5.3",
+  "file": "undergog-2.5.3.asar",
+  "size": 5114203,
+  "sha256": "5d2f0aeec32031b0575bac76663327c5e4ef40b539c087bafc04378cb0b426ac",
   "needs": "2.1.0",
   "setups": [
     {
@@ -27,6 +27,7 @@
     }
   ],
   "notes": [
+    "The Update button always gets the newest version, even when a newer one came out in the meantime.",
     "F12 screenshots and the key that brings UnderGOG back work in games again on Windows.",
     "Block internet for a game: a switch in the game's Properties. It uses Windows Firewall."
   ]

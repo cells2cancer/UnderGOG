@@ -145,7 +145,7 @@ export function UpdatePill({ u }) {
 export function UpdateRow({ u, version }) {
   const [busy, setBusy] = useState(false), [said, setSaid] = useState('');
   const look = async () => { setBusy(true); setSaid(''); try { const r = await window.uc.call('updateCheck'); setSaid(r.at === 'none' ? 'You have the newest version.' : ''); } catch (e) { setSaid(/net::|fetch/i.test(e.message) ? 'There’s no internet right now.' : e.message); } setBusy(false); };
-  return html`<div class="row upd-row"><span>Version ${version}</span>${u && u.at !== 'none' ? html`<${UpdatePill} u=${u} />` : html`<button class="btn" disabled=${busy} onClick=${look}>${busy ? 'Looking…' : 'Check for updates'}</button>`}${said && html`<span class="dim" role="status">${said}</span>`}<button class="btn" onClick=${() => tryIt('guide')}>Open the guide</button></div>`;
+  return html`<div class="row upd-row"><span>Version ${version}</span>${u && u.at !== 'none' ? html`<${UpdatePill} u=${u} />` : html`<button class="btn" disabled=${busy} onClick=${look}>${busy ? 'Looking…' : 'Check for updates'}</button>`}${said && !(u && u.at !== 'none') && html`<span class="dim" role="status">${said}</span>`}<button class="btn" onClick=${() => tryIt('guide')}>Open the guide</button></div>`;
 }
 
 // ---- the folder for reinstalling without internet, the same in both programs ----
