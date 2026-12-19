@@ -58,7 +58,7 @@ class Library {
     const c = await inno.contents(u, null); if (c) return c;
     if (!g.remote) return !g.dir || this.offline.includes(g.root) ? null : inno.contents(u, this.unitFile(g, u));
     const r = this.remote && (await this.remote.json('/ug/contents', { k: g.key, n: u.name }, 180000));
-    if (r && r.files && r.files.length) { await inno.keep(u, r).catch(() => {}); return r; }
+    if (inno.real(u, r)) { await inno.keep(u, r).catch(() => {}); return r; }
     return null;
   }
   // A backup file's bytes from a given position, wherever the backup lives.

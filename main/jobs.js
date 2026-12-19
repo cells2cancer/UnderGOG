@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Control, Cancelled, readJson, writeJson, exists, freeSpace, hashFile, sleep, pool, inside, isWin, OSN, find } = require('./util');
 const inno = require('./inno');
+const hashdb = require('./hashdb');
 const linux = require('./linux');
 const win = require('./win');
 
@@ -13,6 +14,7 @@ const INNO_EXIT = {
   1: 'The installer could not start.', 2: 'The installer was cancelled.', 3: 'The installer hit a problem before it could begin.', 4: 'The installer ran into an error while copying files.',
   5: 'The installer was cancelled.', 6: 'The installer was stopped.', 7: 'The installer says this PC is not ready for this game.', 8: 'Windows needs a restart before this can install.', 1223: 'Windows asked for permission and it was not given.',
 };
+const CRASH = c => c === 999 || c < 0 || c >= 0xC0000000;
 const SETTINGS_FILE = /\.(ini|cfg|conf|config|log|txt|sav|save|dat\.bak|json|xml|reg)$/i;
 
 class Jobs {
@@ -134,13 +136,18 @@ class Jobs {
       if (j.native) for (const x of steps) {
         const r = await linux.runInstaller(x.file, j.dir); if (r.code) throw new Error(`The game’s installer stopped with code ${r.code}.${r.err ? ` It said: ${r.err}` : ''}`);
       }
-      const codes = j.native ? [] : await this.hooks.runSetups(steps);
-      for (const [i, c] of codes.entries()) if (c !== 0 && c !== 3010) {
-        const e = new Error(`${INNO_EXIT[c] || `The installer stopped with code ${c}.`}${steps.length > 1 ? ` (${steps[i].u.desc})` : ''}`);
+      for (let left = j.native ? [] : steps; left.length;) {
+        const from = Date.now(), codes = await this.hooks.runSetups(left), i = codes.findIndex(c => c !== 0 && c !== 3010); if (i < 0) break;
+        const c = codes[i], x = left[i];
+        // Some of GOG's installers crash on their way out, after the game is completely in place. Then there is nothing wrong with it.
+        if (![1223, 2, 5].includes(c) && await this.finished(j, x.u, from)) { left = left.slice(i + 1); continue; }
+        // Or they crash because they run without a window. With their own window they work.
+        if (CRASH(c) && j.silent !== false) { j.silent = false; j.note = 'GOG’s installer crashed in the background, so now its own window opens. Click through it, and leave this app open.'; this.push(true); left = left.slice(i).map(s => ({ ...s, args: this.args(j, s.u) })); continue; }
+        const e = new Error(`${INNO_EXIT[c] || (CRASH(c) ? 'GOG’s installer crashed before it was finished.' : `The installer stopped with code ${c}.`)}${steps.length > 1 ? ` (${x.u.desc})` : ''}`);
         e.hint = c === 1223 ? 'retry' : 'manual';
         throw e;
       }
-    } finally { clearInterval(meter); }
+    } finally { clearInterval(meter); j.note = null; }
     j.phase = 'finish'; j.done = expect; this.push(true);
     if (j.native) {
       const exe = path.join(j.dir, 'start.sh'); if (!(await exists(exe))) throw new Error('The installer finished but the game did not show up. Use Only download, and run the installer yourself.');
@@ -161,6 +168,13 @@ class Jobs {
     await this.cleanup(j);
     lib.push(); lib.measure();
     return { path: inst ? inst.path : j.dir };
+  }
+  // Did this installer do everything, whatever it said at the end? Windows knows the game, its uninstaller was written just now, and every file on GOG's list is there.
+  async finished(j, u, from) {
+    await this.lib.refreshInstalled(); const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase(), here = (this.lib.reg || []).filter(r => same(r.path, j.dir)), id = inno.cachedId(u), inst = here.find(r => r.id === id) || (u.kind === 'base' && here.find(r => r.exe)); if (!inst) return false;
+    const un = (await fsp.readdir(j.dir).catch(() => [])).filter(n => /^unins\d+\.dat$/i.test(n)); let fresh = false; for (const n of un) { const s = await fsp.stat(path.join(j.dir, n)).catch(() => null); if (s && s.mtimeMs > from - 2000) fresh = true; } if (!fresh) return false;
+    let list = await hashdb.read(j.dir, [inst.id]); if (!list.length) list = ((await this.lib.contents(this.lib.get(j.key), u).catch(() => null)) || { files: [] }).files; if (!list.length) return false;
+    let all = true; await pool(list, 16, async f => { if (all && !(await exists(await find(j.dir, f.p)))) all = false; }); return all;
   }
   args(j, u) {
     const dir = `/DIR="${win.toWin(j.dir)}"`;
@@ -215,7 +229,7 @@ class Jobs {
     // One language per game, unless Undercroft knows better.
     if (!rec) { const byId = new Map(); for (const u of units) { const k = inno.cachedId(u) || u.name; if (!byId.has(k) || u.lang === this.lib.settings.lang) byId.set(k, u); } units = [...byId.values()]; }
     const out = [];
-    for (const u of units) { const c = await this.lib.contents(g, u).catch(() => null); out.push({ u, list: c ? c.files : [] }); }
+    for (const u of units) { const c = await this.lib.contents(g, u).catch(() => null); out.push({ u, list: c ? c.files : await hashdb.read(inst.path, [inno.cachedId(u) || (u.kind === 'dlc' ? '' : inst.id)]) }); }
     return out;
   }
 
@@ -225,12 +239,15 @@ class Jobs {
     if (!inst) throw new Error('This game is not installed.');
     if (inst.native) throw new Error('Linux versions can’t be checked file by file. If something is wrong with it, uninstall it and install it again.');
     j.phase = 'read'; this.push(true);
-    const parts = await this.expected(g, inst);
+    let parts = await this.expected(g, inst);
+    // Without the installer, the list GOG left in the game's folder does the job.
+    if (!parts.some(x => x.list.length)) parts = [{ u: parts[0] ? parts[0].u : { name: '' }, list: await hashdb.read(inst.path) }];
     const want = new Map();
     for (const { list } of parts) for (const f of list) want.set(f.p.toLowerCase(), f);   // later installers win, as on disk
     if (!want.size) throw new Error(g.installers.length ? 'To check this game, UnderGOG needs its installer once. Connect to your server or folder and try again.' : 'There is no installer in your backup to compare this game with.');
     const s = this.lib.st(j.key), skip = new Set((s.absent || []).map(x => x.toLowerCase()));
     const files = [...want.values()].filter(f => !skip.has(f.p.toLowerCase()));
+    await pool(files.filter(f => f.s == null), 16, async f => { const s = await fsp.stat(await find(inst.path, f.p)).catch(() => null); f.s = s ? s.size : 0; });
     j.phase = 'check'; j.total = files.reduce((a, f) => a + f.s, 0); j.done = 0; j.files = files.length;
     const missing = [], changed = [], settings = [];
     await pool(files, 3, async f => {
@@ -242,7 +259,7 @@ class Jobs {
       if (ok) ok = (await hashFile(p, f.t, { ctl: j.ctl, onBytes: n => (j.done += n) })) === f.h; else j.done += f.s;
       if (!ok) (SETTINGS_FILE.test(f.p) ? settings : changed).push(f.p);
     });
-    const r = { at: Date.now(), files: files.length, missing: missing.sort(), changed: changed.sort(), settings: settings.sort(), units: parts.map(x => x.u.name), path: inst.path };
+    const r = { at: Date.now(), files: files.length, missing: missing.sort(), changed: changed.sort(), settings: settings.sort(), units: parts.map(x => x.u.name).filter(Boolean), path: inst.path };
     s.verify = r; await this.lib.saveState(); this.lib.push();
     return r;
   }

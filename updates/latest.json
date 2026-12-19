@@ -1,8 +1,8 @@
 {
-  "version": "2.5.0",
-  "file": "undergog-2.5.0.asar",
-  "size": 3548399,
-  "sha256": "7e689b23307e37c3850dba3a6c0d32d0e1fd01fd09663aedd9745796c4a959d2",
+  "version": "2.5.1",
+  "file": "undergog-2.5.1.asar",
+  "size": 3553350,
+  "sha256": "4767c53f112cdcb9e5bcb7d45a37c6e51b3636613424f8001881497a029f3b22",
   "needs": "2.1.0",
   "setups": [
     {
@@ -27,10 +27,8 @@
     }
   ],
   "notes": [
-    "On Linux, the games with a real Linux version show first. One click shows the Windows games too.",
-    "Linux versions install and play without Wine, when your backup has them.",
-    "UnderGOG Server has a button that adds the Linux versions to your GOG backup.",
-    "Only download: saves the installer files and stops there, so you can set a game up yourself.",
-    "A page about playing on Linux: Wine, Proton, other launchers, and fixes."
+    "When GOG's installer crashes after the game is already in place, UnderGOG now sees that the game is fine.",
+    "When it crashes earlier, UnderGOG opens GOG's own installer window by itself.",
+    "Verify works for GOG's newest kind of installer, and without the backup."
   ]
 }

@@ -23,17 +23,20 @@ async function gameId(u, file) {
 }
 // Ids and file lists the server already worked out.
 function seed(u, id) { if (ids && id && !ids[tag(u)]) ids[tag(u)] = id; }
-const keep = (u, c) => writeJson(fileFor(u), c);
+const keep = async (u, c) => real(u, c) && writeJson(fileFor(u), c);
 const cachedId = u => (ids ? ids[tag(u)] || null : null);
 
 const fileFor = u => path.join(cacheDir, 'contents', tag(u).replace(/[^\w.()-]+/g, '_') + '.json');
+
+// GOG's newest installers pack the game in a way innoextract can't list: only an icon or two shows up. Such a list says nothing about the game.
+const real = (u, c) => !!(c && c.files && c.files.length && c.size > u.size * 0.3), blank = new Set();
 
 // Full list of files the installer puts in the game folder, with GOG's own checksums.
 async function contents(u, file) {
   const cf = fileFor(u);
   const c = await readJson(cf, null);
-  if (c) return c;
-  if (!file) return null;
+  if (real(u, c)) return c;
+  if (!file || blank.has(tag(u))) return null;
   const r = await run(exe, ['-l', '-s', '--list-sizes', '--list-checksums', '--color=0', '--progress=0', '--no-warn-unused', file], { timeout: 180000 });
   const files = [];
   for (const line of r.stdout.split(/\r?\n/)) {
@@ -42,10 +45,10 @@ async function contents(u, file) {
     const rel = m[4].slice(4).replace(/\\/g, '/');
     files.push({ p: rel, s: Number(m[1]), t: m[2].toLowerCase().replace('-', ''), h: m[3].replace(/\s/g, '').toLowerCase() });
   }
-  if (!files.length) return null;
   const out = { files, size: files.reduce((a, f) => a + f.s, 0) };
+  if (!real(u, out)) { if (r.code === 0) blank.add(tag(u)); return null; }
   await writeJson(cf, out).catch(() => {});
   return out;
 }
 
-module.exports = { init, seed, keep, gameId, cachedId, contents, loadIds };
+module.exports = { real, init, seed, keep, gameId, cachedId, contents, loadIds };
