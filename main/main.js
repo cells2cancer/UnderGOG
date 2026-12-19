@@ -31,7 +31,7 @@ function boot() {
   const U = require('./util');
   const { Library } = require('./library');
   const { Jobs } = require('./jobs');
-  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
+  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), nonet = require('./nonet'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
   let upd = null;
   const gameKeys = new keyTools.Keys(globalShortcut);
 
@@ -385,6 +385,11 @@ function boot() {
       const all = new Set(lib.state._collections || []); (patch.cols || []).forEach(c => all.add(c)); lib.state._collections = [...all];
       await lib.saveState(); lib.push();
     },
+    noNet: async (key, on) => {
+      const g = lib.get(key), inst = lib.installOf(g), s = lib.st(key); if (!inst) throw new Error('This game is not installed.');
+      const r = await nonet.apply(key, g.title, inst, !!on); if (on) s.noNet = r.files; else delete s.noNet; await lib.saveState(); lib.push();
+      toast(on ? (r.off ? 'The block is set, but Windows Firewall is turned off, so it does nothing yet. Turn the firewall on in Windows Security.' : `${g.title} can’t use the internet anymore.${lib.running.has(key) ? ' Restart the game to be sure.' : ''}`) : `${g.title} can use the internet again.`, r.off ? 'bad' : undefined);
+    },
     collections: async (op, name, to) => {
       let c = lib.state._collections || [];
       if (op === 'add' && !c.includes(name)) c = [...c, name];
@@ -511,6 +516,7 @@ function boot() {
     await lib.open({ saveStore: path.join(app.getPath('documents'), 'UnderGOG Saves'), ...env });
     jobs = new Jobs(lib, path.join(data, 'jobs.json'), emit, {
       runSetups,
+      installed: async j => { const s = lib.st(j.key), i = lib.installOf(lib.get(j.key)); if (s.noNet && i && !i.native && (await nonet.programs(i)).some(p => !s.noNet.some(x => x.toLowerCase() === p.toLowerCase()))) toast(`${j.title} has a new program that isn’t blocked from the internet yet. Turn the block off and on again in Properties.`, 'bad'); },
       done: async j => {
         if (j.type === 'install') { if (j.shortcut) await shortcut(j.key).catch(() => {}); notify(`${j.title} is ready to play`, j.label === 'Repair' ? 'Repair finished.' : 'Install finished.', j.key); toast(`${j.title} is ready to play.`); if (j.label === 'Repair') jobs.add({ type: 'verify', key: j.key, title: j.title }); }
         if (j.type === 'fetch') { toast(`${j.title} is downloaded. It’s in ${j.dir}.`); notify(`${j.title} is downloaded`, j.dir, j.key); }

@@ -6,6 +6,8 @@ const root = path.join(__dirname, '..'), pkg = JSON.parse(fs.readFileSync(path.j
   for (const d of ['main', 'renderer', 'assets']) fs.cpSync(path.join(root, d), path.join(dir, d), { recursive: true });
   const need = ['yauzl', ...Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'node_modules/yauzl/package.json'))).dependencies || {})];
   for (const d of need) fs.cpSync(path.join(root, 'node_modules', d), path.join(dir, 'node_modules', d), { recursive: true });
+  // Screenshots and keys on Windows need koffi. Only the parts that run: its scripts and the Windows library.
+  for (const f of ['koffi/package.json', 'koffi/LICENSE.txt', 'koffi/index.cjs', 'koffi/index.js', 'koffi/src/koffi/index.cjs', 'koffi/src/koffi/index.js', 'koffi/src/koffi/src/static.cjs', 'koffi/src/koffi/src/static.js', '@koromix/koffi-win32-x64/package.json', '@koromix/koffi-win32-x64/index.js', '@koromix/koffi-win32-x64/win32_x64/koffi.node']) fs.cpSync(path.join(root, 'node_modules', f), path.join(dir, 'node_modules', f), { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'undergog', version: pkg.version, main: 'main/boot.js' }));
   fs.mkdirSync(out, { recursive: true }); for (const f of fs.readdirSync(out)) if (f.endsWith('.asar')) fs.rmSync(path.join(out, f));
   await asar.createPackage(dir, path.join(out, file)); fs.rmSync(dir, { recursive: true });

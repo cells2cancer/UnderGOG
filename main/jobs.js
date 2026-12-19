@@ -166,7 +166,7 @@ class Jobs {
     if (inst && !j.native) { s.absent = await this.absentNow(g, inst); delete lib.sizes[g.key]; }
     await lib.saveState();
     await this.cleanup(j);
-    lib.push(); lib.measure();
+    lib.push(); lib.measure(); if (this.hooks.installed) await this.hooks.installed(j).catch(() => {});
     return { path: inst ? inst.path : j.dir };
   }
   // Did this installer do everything, whatever it said at the end? Windows knows the game, its uninstaller was written just now, and every file on GOG's list is there.

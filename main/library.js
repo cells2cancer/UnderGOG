@@ -343,7 +343,7 @@ class Library {
       units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, parts: u.files.length, incomplete: u.incomplete, missing: u.missing, installed: this.unitInstalled(g, u) })),
       others: (g.others || []).map(u => ({ name: u.name, os: u.os, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: u.incomplete })),
       guide: guides.row(key), wiki: (guides.lookup().get(key) || {}).zim || null, version: i ? i.version : null, backupVersion: (g.installers.find(u => u.kind === 'base') || {}).version || null, language: i ? i.language : null, manual: !!(i && i.manual),
-      saveDirs: s.saveDirs || [], customArt: s.art || {}, verify: s.verify || null, dos: m.dos, copyright: m.copyright || '',
+      noNet: !!s.noNet, saveDirs: s.saveDirs || [], customArt: s.art || {}, verify: s.verify || null, dos: m.dos, copyright: m.copyright || '',
     };
   }
   folderFor(g) { return safeName(g.title); }

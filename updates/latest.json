@@ -1,8 +1,8 @@
 {
-  "version": "2.5.1",
-  "file": "undergog-2.5.1.asar",
-  "size": 3553350,
-  "sha256": "4767c53f112cdcb9e5bcb7d45a37c6e51b3636613424f8001881497a029f3b22",
+  "version": "2.5.2",
+  "file": "undergog-2.5.2.asar",
+  "size": 5113985,
+  "sha256": "d49ead1f56b4884b0c3fb36411426b9e0e4e78c962faa15ab4671e21a528c77f",
   "needs": "2.1.0",
   "setups": [
     {
@@ -27,8 +27,7 @@
     }
   ],
   "notes": [
-    "When GOG's installer crashes after the game is already in place, UnderGOG now sees that the game is fine.",
-    "When it crashes earlier, UnderGOG opens GOG's own installer window by itself.",
-    "Verify works for GOG's newest kind of installer, and without the backup."
+    "F12 screenshots and the key that brings UnderGOG back work in games again on Windows.",
+    "Block internet for a game: a switch in the game's Properties. It uses Windows Firewall."
   ]
 }

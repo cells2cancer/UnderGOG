@@ -1,7 +1,7 @@
 {
   "name": "undergog",
   "productName": "UnderGOG",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "description": "A Steam-style library for your own GOG backup",
   "author": "UnderGOG",
   "main": "main/boot.js",
@@ -36,8 +36,10 @@
       "renderer/**",
       "assets/icon.*",
       "package.json",
-      "!node_modules/koffi/{src/koffi/src,vendor,doc,lib,cnoke.cjs}/**",
-      "!node_modules/koffi/{src/koffi/src,vendor,doc,lib}",
+      "!node_modules/koffi/{vendor,doc,lib,cnoke.cjs}/**",
+      "!node_modules/koffi/src/koffi/src/abi/**",
+      "!node_modules/koffi/src/koffi/src/*.{cc,hh,inc,def}",
+      "!node_modules/koffi/{vendor,doc,lib}",
       "!node_modules/@koromix/koffi-linux-x64/**"
     ],
     "extraResources": [

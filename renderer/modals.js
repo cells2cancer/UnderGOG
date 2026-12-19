@@ -103,13 +103,14 @@ function Props({ m }) {
   const P = { general: General, files: Files, backup: Backup, saves: Saves, look: Look }[tab];
   return html`<${Modal} title=${g.title} wide cls="props"><nav>${TABS.map(([k, t]) => html`<button class=${tab === k ? 'on' : ''} aria-current=${tab === k} onClick=${() => setTab(k)}>${t}</button>`)}</nav><div class="pane" key=${tab}><${P} g=${g} d=${d} load=${load} /></div><//>`;
 }
-function General({ g, d }) {
-  const [t, setT] = useState([]), [name, setName] = useState(g.title), [args, setArgs] = useState(d.launchArgs), sv = p => call('game', g.key, p);
+function General({ g, d, load }) {
+  const [busy, setBusy] = useState(false), [t, setT] = useState([]), [name, setName] = useState(g.title), [args, setArgs] = useState(d.launchArgs), sv = p => call('game', g.key, p);
   useEffect(() => { if (g.installed) call('tasks', g.key).then(r => r && setT(r.filter(x => x.kind === 'game' || x.kind === 'tool'))); }, []);
   return html`<label class="field">Name in your library<input value=${name} onInput=${e => setName(e.target.value)} onBlur=${() => name.trim() && name !== g.title && sv({ title: name.trim() })} /></label>
     ${t.length > 1 && html`<label class="field">When I press Play, start<select value=${d.defaultTask || ''} onChange=${e => sv({ defaultTask: e.target.value || null })}><option value="" selected=${!d.defaultTask}>Ask me if there's a choice</option>${t.map(x => html`<option value=${x.name} selected=${d.defaultTask === x.name}>${x.name}</option>`)}</select></label>`}
     <label class="field">Launch options<input value=${args} placeholder="-windowed -skipintro" onInput=${e => setArgs(e.target.value)} onBlur=${() => args !== d.launchArgs && sv({ launchArgs: args })} /><small>Extra commands passed to the game when it starts. Leave empty if you're not sure.</small></label>
     <${Toggle} on=${g.fav} set=${v => sv({ fav: v })} label="Favorite" /><${Toggle} on=${g.hidden} set=${v => sv({ hidden: v })} label="Hidden from library" />
+    ${g.installed && !store.linux && html`<${Toggle} on=${d.noNet} set=${async v => { if (busy) return; setBusy(true); await call('noNet', g.key, v); await load(); setBusy(false); }} label="Block internet for this game" note=${busy ? 'Waiting for Windows…' : 'Uses Windows Firewall, so Windows asks for permission. Online play stops working.'} />`}
     ${g.installed && html`<div class="row"><button class="btn" onClick=${() => call('shortcut', g.key)}>Create desktop shortcut</button></div>`}`;
 }
 function Files({ g, d }) {
