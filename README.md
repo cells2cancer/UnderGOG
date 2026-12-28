@@ -41,9 +41,9 @@ Screenshots, the full description and patch notes, with manuals, soundtracks, vi
 
 <p align="center"><img src="docs/pictures/game.webp" alt="A game's page, with its extras"></p>
 
-## A guide for every game
+## A guide and a walkthrough for every game
 
-Controls, how to play, crafting, cheats and fixes, in one window you can search. Guides are saved on your computer, so they work with no internet. New games get one by themselves.
+Controls, how to play, crafting, cheats and fixes, in one window you can search. A **Walkthrough** button gives step-by-step help for when you're stuck: quest by quest, mission by mission or level by level. Everything is saved on your computer or your server, so it works with no internet. New games get theirs by themselves.
 
 <p align="center"><img src="docs/pictures/game-guide.webp" alt="A game guide open at its fixes"></p>
 
@@ -71,7 +71,7 @@ Also: verify and repair, automatic save backups, screenshots with a key you choo
 ## Good to know
 
 - **Reinstalling without internet:** the server keeps a folder called `UnderGOG Offline Install` next to the backup, with both installers, every guide, picture and wiki, and the settings. A fresh install finds it and puts everything back.
-- Parts of the guides come from PCGamingWiki, Wikipedia and StrategyWiki. UnderGOG fetches them on your own computer, credits them in every guide, and doesn't keep copies here.
+- Parts of the guides come from PCGamingWiki, Wikipedia and StrategyWiki. Walkthroughs also come from UESP, DoomWiki.org and game wikis on Fandom and wiki.gg. UnderGOG only copies from wikis that say their pages may be copied, fetches them on your own computer, credits them in every guide, and doesn't keep copies here. A few games have no such walkthrough. Their guide links to a web search instead.
 
 - It reads a backup made with [gogrepoc](https://github.com/kalanyr/gogrepoc). You need your own GOG account and games. No games are included here.
 - It never uses GOG Galaxy, and there's no account to make.
@@ -88,7 +88,7 @@ npm run dist        # build both setup files
 
 | Folder | What it holds |
 | --- | --- |
-| `main/` | The engine. `boot.js` starts the newest version on the computer, then `main.js` or `server-main.js` |
+| `main/` | The engine. `boot.js` starts the newest version on the computer, then `main.js` or `server-main.js`. `guides/walk.txt` lists where each game's walkthrough comes from |
 | `renderer/` | The windows. `web/` is the browser version, `guide/` the built-in guide |
 | `downloads/` | The finished setup files |
 | `updates/` | What the Update button reads |

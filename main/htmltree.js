@@ -30,7 +30,7 @@ const find = (n, fn, out = []) => { for (const x of n.c || []) if (typeof x !== 
 
 const KEEP = new Set('p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td caption b strong i em u s del ins sub sup br hr img a code kbd pre blockquote figure figcaption small'.split(' '));
 const DROP = new Set('script style link meta audio video object iframe form input button select textarea noscript svg math map'.split(' '));
-const JUNK = /^(noprint|navbox|navbox-styles|navbar|nav_box|section-ad|toc|reference|reflist|references|mw-references-wrap|mw-editsection|sistersitebox|side-box|ambox|metadata|portalbox|portal-bar|catlinks|mw-cite-backlink|shortdescription|Z3988|authority-control|stub|infobox|game-infobox-container|template-infobox|mw-empty-elt|noviewer|hatnote|video-game-reviews|vgr-reviews|series_box|t_tag|mbox-small|Template-Fact|more-info|official-website|mw-kartographer-container|listen|haudio|achievement)$/;
+const JUNK = /^(noprint|navbox|navbox-styles|navbar|nav_box|section-ad|toc|reference|reflist|references|mw-references-wrap|mw-editsection|sistersitebox|side-box|ambox|metadata|portalbox|portal-bar|catlinks|mw-cite-backlink|shortdescription|Z3988|authority-control|stub|infobox|game-infobox-container|template-infobox|mw-empty-elt|noviewer|hatnote|video-game-reviews|vgr-reviews|series_box|t_tag|mbox-small|Template-Fact|more-info|official-website|mw-kartographer-container|listen|haudio|achievement|portable-infobox|va-navbox[\w-]*|va-infobox[\w-]*|va-notice[\w-]*|va-portal[\w-]*|navigation-box|nomobile|mw-collapsible-toggle|wds-tabs__wrapper|dablink|messagebox|mbox|printfooter|article-table-nav|plainlinks-noprint|quest-nav|walkthrough-nav)$/;
 const TICK = [[/tickcross-true/, 'yes', 'Yes'], [/tickcross-false/, 'no', 'No'], [/tickcross-hackable/, 'fix', 'With a fix'], [/tickcross-limited/, 'fix', 'Limited'], [/tickcross-always/, 'yes', 'Always on'], [/tickcross-unknown/, 'un', 'Not known'], [/tickcross-na/, 'un', 'Doesn’t apply']];
 const BLOCK = new Set('div section article center header footer aside main figure'.split(' '));
 
@@ -44,7 +44,8 @@ function clean(node, o) {
     if (n.t === 'img') {
       const set = (a.srcset || '').split(',').map(x => x.trim().split(/\s+/)).filter(x => x[1] === '2x')[0], w = +a.width || 0, h = +a.height || 0;
       if (w && w < 24 && h < 24 && !(a.alt || '').trim()) return '';
-      return o.img ? o.img((set && set[0]) || a.src, w, h, a.alt || '') || (w < 60 && a.alt ? esc(a.alt) : '') : '';
+      const src = /^data:/.test(a.src || '') || !a.src ? a['data-src'] || '' : a.src;       // some wikis only fill in a picture's address once it scrolls into view
+      return o.img ? o.img((set && !/^data:/.test(set[0]) && set[0]) || src, w, h, a.alt || '') || (w < 60 && a.alt ? esc(a.alt) : '') : '';
     }
     if (n.t === 'sup' && /^\s*\[.*\]\s*$/.test(textOf(n))) return '';                       // [citation needed] and friends
     const inner = n.c.map(go).join('');

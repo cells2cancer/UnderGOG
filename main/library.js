@@ -3,7 +3,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const { Remote } = require('./remote');
 const path = require('path');
-const guides = require('./guides');
+const guides = require('./guides'), walk = require('./walk');
 const { readJson, writeJson, exists, norm, pool, dirSize, safeName } = require('./util');
 const { scanRoot } = require('./scanner');
 const inno = require('./inno');
@@ -247,6 +247,7 @@ class Library {
     this.keeping = true;
     try {
       const r = this.remote, all = await r.json('/ug/assets', {}, 120000), todo = [[], [], []]; let have = 0;
+      await guides.adopt(Object.fromEntries(Object.entries(all).filter(([, v]) => v.g).map(([k, v]) => [k, v.g])));      // what the server knows about each guide, such as how long its walkthrough is
       await series.adopt(await r.json('/ug/series'));
       await pool(Object.entries(all), 8, async ([key, v]) => {
         const old = meta.peek(key); if (v.m && (!old || old.at !== v.m.at || old.v !== v.m.v)) await meta.adopt(key, v.m);
@@ -342,7 +343,7 @@ class Library {
       extras: g.extras.map(({ name, title, size, type, want }) => ({ name, title, size, type, short: !!(want && want !== size) })),
       units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, parts: u.files.length, incomplete: u.incomplete, missing: u.missing, installed: this.unitInstalled(g, u) })),
       others: (g.others || []).map(u => ({ name: u.name, os: u.os, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: u.incomplete })),
-      guide: guides.row(key), wiki: (guides.lookup().get(key) || {}).zim || null, version: i ? i.version : null, backupVersion: (g.installers.find(u => u.kind === 'base') || {}).version || null, language: i ? i.language : null, manual: !!(i && i.manual),
+      guide: guides.row(key), hints: walk.hints(g).map(e => e.name), wiki: (guides.lookup().get(key) || {}).zim || null, version: i ? i.version : null, backupVersion: (g.installers.find(u => u.kind === 'base') || {}).version || null, language: i ? i.language : null, manual: !!(i && i.manual),
       noNet: !!s.noNet, saveDirs: s.saveDirs || [], customArt: s.art || {}, verify: s.verify || null, dos: m.dos, copyright: m.copyright || '',
     };
   }

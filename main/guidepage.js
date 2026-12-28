@@ -35,16 +35,18 @@ const CSS = fs.readFileSync(path.join(__dirname, 'guides', 'page.css'), 'utf8'),
 const low = t => md(t).replace(/<(\/?)h3>/g, '<$1h4>');
 const strip = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-function make({ g, m, data, pics, shots, special, own, fixes, install, hero, cover, zim, sites, slug }) {
+function make({ g, m, data, pics, shots, special, own, fixes, install, hero, cover, zim, sites, slug, hints }) {
   const O = parts(own), F = parts(fixes), I = parts(install), P = [];      // P: { id, t, html, under }
   const put = (id, t, html, under, kind) => { if (html && html.trim()) P.push({ id, t, html, under: under || null, kind: kind || '' }); };
-  const wp = data.wp || [], pc = data.pc || [], sw = ((data.sw && data.sw.l) || []).filter(Boolean), SP = special || {};
+  const wp = data.wp || [], pc = data.pc || [], books = ((data.walk && data.walk.l) || []).filter(b => b && b.pages && b.pages.length), sw = books.filter(b => b.site === 'sw').map(b => ({ ...b, title: b.root || b.at })), SP = special || {};
   const year = (() => { const r = m.release || g.release; if (!r) return 0; const d = new Date(typeof r === 'number' && r < 1e12 ? r * 1000 : r); return isNaN(d) ? 0 : d.getUTCFullYear(); })();
   const dos = !!m.dos, old = dos || (year && year < 2006), all = (l, re) => l.flatMap(x => x.secs.filter(s => re.test(s.t)).map(s => ({ ...s, from: x.title })));
   const from = (site, t) => `<p class="src">From <a class="web" target="_blank" rel="noopener noreferrer" href="${esc(sites[site].page + encodeURIComponent(t.replace(/ /g, '_')).replace(/%2F/g, '/').replace(/%3A/g, ':'))}">${esc(t)}</a> on ${sites[site].name} (${sites[site].lic})</p>`;
   const join = (l, site, one) => l.map(s => `${one && l.length < 2 ? '' : `<h3>${esc(s.t)}</h3>`}${s.html}`).join('\n') + (l.length ? [...new Set(l.map(s => s.from))].map(t => from(site, t)).join('') : '');
   const swPages = sw.flatMap(x => x.pages.map(p => ({ ...p, root: x.title }))), swHas = re => swPages.filter(p => re.test(p.n.slice(p.root.length + 1)));
-  const links = l => (l.length ? `<ul class="go">${l.map(p => `<li><a href="#sw-${esc(slug(p.n))}">${esc(p.t)}</a></li>`).join('')}</ul>` : '');
+  const links = (l, pre = 'sw-') => (l.length ? `<ul class="go">${l.map(p => `<li><a href="#${pre}${esc(slug(p.n))}">${esc(p.t)}</a></li>`).join('')}</ul>` : '');
+  const addr = (b, t) => esc((b.page || sites.sw.page) + encodeURIComponent(t.replace(/ /g, '_')).replace(/%2F/g, '/').replace(/%3A/g, ':')), who = b => esc(b.name || sites.sw.name);
+  const fromBook = (b, p) => `<p class="src">From <a class="web" target="_blank" rel="noopener noreferrer" href="${addr(b, p.as || p.n)}">${esc(p.as || p.n)}</a> on ${who(b)} (${esc(b.lic || sites.sw.lic)})</p>`;
   const manuals = (g.extras || []).filter(e => e.type === 'docs');
   const manual = manuals.length ? `<div class="tip"><b>This game came with ${manuals.length === 1 ? 'a book' : 'books'}:</b> ${manuals.map(e => esc(e.title)).join(', ')}. Open ${manuals.length === 1 ? 'it' : 'them'} from Extras on the game’s page in UnderGOG.</div>` : '';
 
@@ -75,11 +77,15 @@ function make({ g, m, data, pics, shots, special, own, fixes, install, hero, cov
 
   else put('cheats', 'Cheats and commands', '<p>No cheat codes or console commands turned up for this game.</p>');
 
-  // --- walkthrough and wiki ---
-  if (swPages.length) {
-    const firsts = sw.map(x => x.pages[0]);
-    put('wiki', 'Walkthrough and wiki', `<p>${swPages.length} pages from StrategyWiki, saved here for reading offline.</p>${sw.map(x => `${sw.length > 1 ? `<h3>${esc(x.title)}</h3>` : ''}${links(x.pages)}`).join('')}`);
-    for (const p of swPages) put('sw-' + slug(p.n), firsts.includes(swPages.find(q => q.n === p.n)) && sw.length > 1 ? p.n : p.t, p.html + from('sw', p.n), 'wiki');
+  // --- walkthrough ---
+  {
+    const q = encodeURIComponent(`${g.title} walkthrough`.replace(/[™®©]/g, '')), n = books.reduce((x, b) => x + b.pages.length, 0), H2 = hints || [];
+    const online = `<p class="src">Still stuck? Look online: <a class="web" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${q}">search the web</a> or <a class="web" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${q}">watch one on YouTube</a>. Those two need internet.</p>`;
+    const book = H2.length ? `<div class="tip"><b>This game came with ${H2.length === 1 ? 'its own hint book' : 'its own hint books'}:</b> ${H2.map(e => esc(e.title)).join(', ')}. Open ${H2.length === 1 ? 'it' : 'them'} from Extras on the game’s page in UnderGOG. No internet needed.</div>` : '';
+    const name = b => b.title || (b.site === 'sw' ? b.root || b.at : 'Walkthrough');
+    const lead = n ? `<p>${n} ${n === 1 ? 'page' : 'pages'}, saved here for reading offline. Pick a part below, or search this guide for the place or the person you’re stuck on.</p>` : `<p>${H2.length ? 'No walkthrough pages are saved for this game, but the book above covers it.' : data.walk && data.walk.done ? 'No walkthrough could be saved for this game. UnderGOG only copies from wikis that let their pages be copied, and none of them has one for it yet. It looks again from time to time.' : 'The walkthrough hasn’t been fetched yet. It arrives by itself when there’s internet.'}</p>`;
+    put('wiki', 'Walkthrough', `${book}${lead}${books.map(b => `${books.length > 1 ? `<h3>${esc(name(b))}</h3>` : ''}${links(b.pages, b.pre || 'sw-')}`).join('')}${online}`);
+    for (const b of books) for (const [i, p] of b.pages.entries()) put((b.pre || 'sw-') + slug(p.n), !i && books.length > 1 ? (b.site === 'sw' ? p.n : p.t === 'Overview' ? name(b) : p.t) : p.t, p.html + fromBook(b, p), 'wiki');
   }
   const story = all(wp, /^(plot|story|synopsis|setting|characters|premise|scenario|campaign|content|world|quests|expansion|downloadable|add-?ons|episodes|levels)/i);
   if (O.story || story.length) put('story', 'Story and world', `<p class="warn">This part gives the story away.</p>${O.story ? md(O.story) : ''}${join(story, 'wp')}`);
@@ -100,15 +106,15 @@ function make({ g, m, data, pics, shots, special, own, fixes, install, hero, cov
   if (rest.length) put('background', 'How it was made', join(rest, 'wp'));
 
   // --- credit ---
-  const used = [...pc.map(x => ['pc', x.title]), ...wp.map(x => ['wp', x.title]), ...sw.map(x => ['sw', x.title])];
-  put('credit', 'Where this came from', `<p>UnderGOG made this guide on ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}. Some of it is written for UnderGOG. The rest was written by the people who run and edit these wikis, who let others copy their work as long as they are credited. UnderGOG rearranged their pages and left out menus and footnotes.</p>${used.length ? `<ul>${used.map(([s, t]) => `<li><a class="web" target="_blank" rel="noopener noreferrer" href="${esc(sites[s].page + encodeURIComponent(t.replace(/ /g, '_')))}">${esc(t)}</a>, by the contributors of ${sites[s].name}. Licence: <a class="web" target="_blank" rel="noopener noreferrer" href="${sites[s].licUrl}">${sites[s].lic}</a>.</li>`).join('')}</ul>` : ''}${SP.credit || ''}<p>The game, its name and its pictures belong to ${esc((m.publishers || [])[0] || (m.developers || [])[0] || 'the people who made it')}. This copy is for your own use at home.</p>`);
+  const used = [...pc.map(x => ['pc', x.title]), ...wp.map(x => ['wp', x.title])];
+  put('credit', 'Where this came from', `<p>UnderGOG made this guide on ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}. Some of it is written for UnderGOG. The rest was written by the people who run and edit these wikis, who let others copy their work as long as they are credited. UnderGOG rearranged their pages and left out menus and footnotes.</p>${used.length || books.length ? `<ul>${used.map(([s, t]) => `<li><a class="web" target="_blank" rel="noopener noreferrer" href="${esc(sites[s].page + encodeURIComponent(t.replace(/ /g, '_')))}">${esc(t)}</a>, by the contributors of ${sites[s].name}. Licence: <a class="web" target="_blank" rel="noopener noreferrer" href="${sites[s].licUrl}">${sites[s].lic}</a>.</li>`).join('')}${books.map(b => `<li>${b.pages.length === 1 ? `<a class="web" target="_blank" rel="noopener noreferrer" href="${addr(b, b.pages[0].as || b.pages[0].n)}">${esc(b.pages[0].as || b.pages[0].n)}</a>` : `${b.pages.length} walkthrough pages, starting at <a class="web" target="_blank" rel="noopener noreferrer" href="${addr(b, b.pages[0].as || b.pages[0].n)}">${esc(b.pages[0].as || b.pages[0].n)}</a>`}, by the contributors of ${who(b)}. Licence: <a class="web" target="_blank" rel="noopener noreferrer" href="${esc(b.licUrl || sites.sw.licUrl)}">${esc(b.lic || sites.sw.lic)}</a>.</li>`).join('')}</ul>` : ''}${SP.credit || ''}<p>The game, its name and its pictures belong to ${esc((m.publishers || [])[0] || (m.developers || [])[0] || 'the people who made it')}. This copy is for your own use at home.</p>`);
 
   // Quick ways in, on the first page.
   const jump = [['controls', 'Controls'], ['play', 'How to play'], ['craft', 'Crafting'], ['wiki', 'Walkthrough'], ['cheats', 'Cheats'], ['fix', 'Fix a problem']].filter(([id]) => P.some(p => p.id === id));
   P[0].html = P[0].html.replace('<!--jump-->', `<div class="jump">${jump.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('')}</div>`);
 
   const fill = h => h.replace(/<img data-p="([0-9a-f]{16})"([^>]*)>/g, (_, id, rest) => { const u = pics.get(id); return u ? `<img data-p="${id}" src="${u}"${rest} loading="lazy" decoding="async">` : ''; }).replace(/<figure>\s*<figcaption>[\s\S]*?<\/figcaption>\s*<\/figure>/g, '');
-  const ids = new Set(P.map(p => p.id)), known = h => h.replace(/<a href="#(sw-[^"]*)">([\s\S]*?)<\/a>/g, (a, id, t) => (ids.has(id) ? a : t));
+  const ids = new Set(P.map(p => p.id)), known = h => h.replace(/<a href="#((?:sw|w[0-9a-f]{6})-[^"]*)">([\s\S]*?)<\/a>/g, (a, id, t) => (ids.has(id) ? a : t));
   const hash = 'sha256-' + crypto.createHash('sha256').update(JS).digest('base64'), top = P.filter(p => !p.under);
   const nav = top.map(p => { const kids = P.filter(x => x.under === p.id); return `<li><a href="#${esc(p.id)}">${esc(p.t)}</a>${kids.length ? `<ul>${kids.map(k => `<li><a href="#${esc(k.id)}">${esc(k.t)}</a></li>`).join('')}</ul>` : ''}</li>`; }).join('');
   return `<!doctype html>

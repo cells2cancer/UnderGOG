@@ -84,7 +84,7 @@ class Server {
       for (const key of [...this.games().map(g => g.key), '_series']) {
         const files = [];
         for (const n of await fsp.readdir(meta.slot(key)).catch(() => [])) if (!/^(meta\.json|custom-|shot-)|\.tmp$/.test(n)) { const s = await fsp.stat(path.join(meta.slot(key), n)).catch(() => null); if (s) files.push([n, s.size]); }
-        out[key] = { m: key === '_series' ? null : meta.peek(key), files };
+        out[key] = { m: key === '_series' ? null : meta.peek(key), files, g: key === '_series' ? null : guides.row(key) };
       }
       return this.json(r, 200, out);
     }

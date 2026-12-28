@@ -1,8 +1,8 @@
 {
-  "version": "2.5.3",
-  "file": "undergog-2.5.3.asar",
-  "size": 5114203,
-  "sha256": "5d2f0aeec32031b0575bac76663327c5e4ef40b539c087bafc04378cb0b426ac",
+  "version": "2.6.0",
+  "file": "undergog-2.6.0.asar",
+  "size": 5157277,
+  "sha256": "be2aaccd83c486ff1c4d9f75ce1c80ab4f03b7f5d5e244bcb1496ef3b981c4f2",
   "needs": "2.1.0",
   "setups": [
     {
@@ -27,8 +27,9 @@
     }
   ],
   "notes": [
-    "The Update button always gets the newest version, even when a newer one came out in the meantime.",
-    "F12 screenshots and the key that brings UnderGOG back work in games again on Windows.",
-    "Block internet for a game: a switch in the game's Properties. It uses Windows Firewall."
+    "Walkthroughs: a green Walkthrough button on every game's page, with step-by-step help saved for offline",
+    "More than 60 games get a full walkthrough from game wikis, and new games are looked up by themselves",
+    "Games that came with their own hint book show it right under the Walkthrough button",
+    "Settings shows how many games have a walkthrough, and which ones don't"
   ]
 }

@@ -110,14 +110,24 @@ function Wiki({ name }) {
   return html`<div class="xrow wikirow" onContextMenu=${menu}><div class="xhead"><button class="xmain" onClick=${() => (ready ? call('wikiOpen', name) : busy ? null : get())}><span class="xic"><${Icon} n=${ready ? 'text' : 'down'} s=${18} /></span><span class="xname">${w.name}<small>${line}</small></span></button>${busy && html`<button class="link" onClick=${() => call('wikiStop', name, here.busy ? 'here' : 'server')}>Stop</button>`}<button class="icon-btn" aria-label="Wiki options" onClick=${e => { const b = e.currentTarget.getBoundingClientRect(); menu({ preventDefault() {}, stopPropagation() {}, clientX: b.right - 230, clientY: b.bottom + 4 }); }}><${Icon} n="more" s=${14} /></button></div>${busy && html`<span class="jbar"><i style="width:${Math.floor((busy.done / busy.total) * 100)}%"></i></span>`}</div>`;
 }
 
+// Step-by-step help for when you're stuck. The pages are part of the game's guide, so they're saved with it and need no internet.
+// A hint book that came with the game sits right under it.
+function Walk({ d, g, busy }) {
+  const r = d.guide, n = r ? r.walk || 0 : 0, books = (d.extras || []).filter(x => (d.hints || []).includes(x.name));
+  const line = n ? `${n} ${n === 1 ? 'page' : 'pages'}, saved for offline` : books.length ? `The game came with its own hint ${books.length === 1 ? 'book' : 'books'}, right below` : busy ? 'Looking for it now…' : !r ? 'Step by step, inside this game’s guide' : r.stage >= 2 ? 'None could be saved for this one. Open it for ways to look online' : 'Still on its way. It arrives when there’s internet';
+  return html`<div class="xrow guide walk"><div class="xhead"><button class="xmain" onClick=${() => call('gameGuide', d.key, 'wiki')}><span class="xic"><${Icon} n="flag" s=${18} /></span><span class="xname">Walkthrough<small>${line}</small></span></button></div></div>
+    ${books.map(x => html`<${ExtraRow} key=${d.key + 'hint' + x.name} gkey=${d.key} game=${g.title} x=${x} art=${g.art} />`)}`;
+}
+
 // The way into a game's own guide. It opens in its own window, so it can sit on another monitor while you play.
 function Guide({ d, g }) {
   const s = useStore(), [busy, setBusy] = useState(false), me = s.guides && s.guides.now && s.guides.now.title === d.title, r = d.guide;
   const again = async () => { setBusy(true); toast(`Getting the guide for ${g.title} again.`); await call('gameGuideAgain', d.key); setBusy(false); };
   const save = async () => { if (await call('gameGuideSave', d.key)) toast('Guide saved.'); };
   const menu = e => { e.preventDefault(); e.stopPropagation(); set({ menu: { x: e.clientX, y: e.clientY, items: [{ t: 'Open the guide', ic: 'book', do: () => call('gameGuide', d.key) }, { t: 'Get this guide again', ic: 'refresh', off: busy, do: again }, { t: 'Save it as a file…', ic: 'down', do: save }] } }); };
-  return html`<section id="guide"><h3>Game guide</h3><div class="xrow guide" onContextMenu=${menu}><div class="xhead"><button class="xmain" onClick=${() => call('gameGuide', d.key)}><span class="xic"><${Icon} n="book" s=${18} /></span><span class="xname">Open the guide<small>${busy || me ? 'Getting more for it now…' : r && r.stage >= 2 ? `Saved for offline, ${size(r.size)}` : r && r.stage ? 'Saved. The walkthrough is still on its way' : 'Ready. More gets added when there’s internet'}</small></span></button>
+  return html`<section id="guide"><h3>Guide and walkthrough</h3><div class="xrow guide" onContextMenu=${menu}><div class="xhead"><button class="xmain" onClick=${() => call('gameGuide', d.key)}><span class="xic"><${Icon} n="book" s=${18} /></span><span class="xname">Open the guide<small>${busy || me ? 'Getting more for it now…' : r && r.stage >= 2 ? `Saved for offline, ${size(r.size)}` : r && r.stage ? 'Saved. The walkthrough is still on its way' : 'Ready. More gets added when there’s internet'}</small></span></button>
     ${(busy || me) && html`<span class="spin"></span>`}<button class="icon-btn" aria-label="Guide options" onClick=${e => { const b = e.currentTarget.getBoundingClientRect(); menu({ preventDefault() {}, stopPropagation() {}, clientX: b.right - 200, clientY: b.bottom + 4 }); }}><${Icon} n="more" s=${14} /></button></div></div>
+    <${Walk} d=${d} g=${g} busy=${busy || me} />
     <${Wiki} name=${d.wiki} />
     <div class="gjump">${[['play', 'How to play'], ['controls', 'Controls'], ['cheats', 'Cheats'], ['fix', 'Fix a problem']].map(([id, t]) => html`<button onClick=${() => call('gameGuide', d.key, id)}>${t}</button>`)}</div></section>`;
 }

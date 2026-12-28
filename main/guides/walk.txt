@@ -1,0 +1,131 @@
+# Which pages make up each game's walkthrough. Every wiki here lets its pages be copied with credit.
+#
+#   game key, game key | wiki | kind | where | what to call it
+#
+# wiki:  uesp, doom, sw (StrategyWiki), f:name (name.fandom.com), g:name (name.wiki.gg)
+# kind:  links  a contents page, then every page it lists, in its order.  "Page#Heading" reads one part of it.
+#        all    the same, but takes every link on the page, not only the ones that start a line
+#        cat    every page in a category, A to Z.  "Category @ Page" puts them in that page's order instead.
+#        tree   a page and the pages filed under it (Page/Part 1, Page/Part 2)
+#        pages  just these pages, split with ";"
+# "~ words" at the end keeps only matching titles, "~ -words" leaves them out.
+# A line with "-" for the wiki means: looked for by hand, there is nothing to copy, don't keep asking.
+# StrategyWiki guides come from map.txt and are added after these.
+
+# ---- The Elder Scrolls ----
+the_elder_scrolls_arena | uesp | links | Arena:Main Quest | Main quest
+the_elder_scrolls_arena | uesp | pages | Arena:Hints | Hints
+the_elder_scrolls_chapter_ii_daggerfall | uesp | links | Daggerfall:Main Quest | Main quest
+the_elder_scrolls_chapter_ii_daggerfall | uesp | pages | Daggerfall:Hints | Hints
+the_elder_scrolls_chapter_ii_daggerfall | uesp | links | Daggerfall:Quests | Every quest
+an_elder_scrolls_legend_battlespire_game | uesp | links | Battlespire:Quests | Level by level
+an_elder_scrolls_legend_battlespire_game | uesp | pages | Battlespire:Hints | Hints
+the_elder_scrolls_adventures_redguard_game | uesp | links | Redguard:Quests | Walkthrough
+the_elder_scrolls_adventures_redguard_game | uesp | pages | Redguard:Hints | Hints
+the_elder_scrolls_iii_morrowind_goty_edition_game, openmw | uesp | links | Morrowind:Main Quest | Main quest
+the_elder_scrolls_iii_morrowind_goty_edition_game, openmw | uesp | links | Tribunal:Main Quest | Tribunal
+the_elder_scrolls_iii_morrowind_goty_edition_game, openmw | uesp | links | Bloodmoon:Main Quest | Bloodmoon
+the_elder_scrolls_iii_morrowind_goty_edition_game, openmw | uesp | links | Morrowind:Quests | Guilds, houses and other quests
+tamriel_rebuilt_game | uesp | links | Tamriel Rebuilt:Quests | Tamriel Rebuilt quests
+the_elder_scrolls_iv_oblivion_game_of_the_year_edition, the_elder_scrolls_iv_oblivion_game_of_the_year_edition_deluxe_the_game | uesp | links | Oblivion:Main Quest | Main quest
+the_elder_scrolls_iv_oblivion_game_of_the_year_edition, the_elder_scrolls_iv_oblivion_game_of_the_year_edition_deluxe_the_game | uesp | links | Shivering:Main Quest | Shivering Isles
+the_elder_scrolls_iv_oblivion_game_of_the_year_edition, the_elder_scrolls_iv_oblivion_game_of_the_year_edition_deluxe_the_game | uesp | links | Oblivion:Knights of the Nine Quests | Knights of the Nine
+the_elder_scrolls_iv_oblivion_game_of_the_year_edition, the_elder_scrolls_iv_oblivion_game_of_the_year_edition_deluxe_the_game | uesp | links | Oblivion:Quests | Guilds and other quests
+the_elder_scrolls_v_skyrim_special_edition | uesp | links | Skyrim:Main Quest | Main quest
+the_elder_scrolls_v_skyrim_special_edition | uesp | links | Skyrim:Dawnguard Quests | Dawnguard
+the_elder_scrolls_v_skyrim_special_edition | uesp | links | Skyrim:Dragonborn Quests | Dragonborn
+the_elder_scrolls_v_skyrim_special_edition | uesp | links | Skyrim:Quests | Guilds and other quests
+
+# ---- Doom ----
+the_ultimate_doom_game, doom_i_enhanced, doom_1993_doom_ii | doom | cat | Ultimate Doom levels | Doom, level by level
+doom_ii_enhanced, doom_ii_master_levels_game, doom_1993_doom_ii | doom | cat | Doom II levels | Doom II, level by level
+doom_ii_master_levels_game, doom_1993_doom_ii | doom | cat | Master Levels levels | Master Levels
+doom_ii_enhanced, doom_1993_doom_ii | doom | cat | No Rest for the Living levels | No Rest for the Living
+doom_1993_doom_ii | doom | cat | TNT: Evilution levels | TNT: Evilution
+doom_1993_doom_ii | doom | cat | The Plutonia Experiment levels | The Plutonia Experiment
+doom_1993_doom_ii | doom | cat | SIGIL levels | Sigil
+doom_1993_doom_ii | doom | cat | Legacy of Rust levels | Legacy of Rust
+doom_2016 | doom | cat | Doom (2016) walkthroughs @ Doom (2016) | Mission by mission
+
+# ---- Fallout ----
+fallout_4_game_of_the_year_edition | f:fallout | links | Fallout 4 quests#Main quests ~ -^Form ID$ | Main quests
+fallout_4_game_of_the_year_edition | f:fallout | links | Fallout 4 quests#Faction quests ~ -^Form ID$ | Faction quests
+fallout_4_game_of_the_year_edition | f:fallout | links | Fallout 4 quests#Side quests ~ -^Form ID$ | Side quests
+fallout_4_game_of_the_year_edition | f:fallout | links | Fallout 4 quests#Add-on quests ~ -^Form ID$ | Add-on quests
+fallout_tactics_game | f:fallout | links | Fallout Tactics missions | Mission by mission
+
+# ---- Hitman ----
+hitman_codename_47 | f:hitman | cat | Hitman: Codename 47 walkthroughs @ Hitman: Codename 47#Missions | Mission by mission
+hitman_2_silent_assassin | f:hitman | cat | Hitman 2: Silent Assassin walkthroughs @ Hitman 2: Silent Assassin | Mission by mission
+hitman_contracts | f:hitman | cat | Hitman: Contracts walkthroughs @ Hitman: Contracts | Mission by mission
+hitman_blood_money | f:hitman | cat | Hitman: Blood Money walkthroughs @ Hitman: Blood Money | Mission by mission
+hitman_absolution | f:hitman | cat | Hitman: Absolution walkthroughs @ Hitman: Absolution | Mission by mission
+
+# ---- Thief ----
+thief_gold | f:thief | cat | Thief Gold missions @ Thief Gold | Mission by mission
+thief_2_the_metal_age | f:thief | cat | The Metal Age missions @ Thief II: The Metal Age | Mission by mission
+thief_3 | f:thief | cat | Deadly Shadows missions @ Thief: Deadly Shadows | Mission by mission
+
+# ---- Metro ----
+metro_2033_redux | f:metrovideogame | links | Levels#Metro 2033 | Level by level
+metro_last_light_redux | f:metrovideogame | links | Levels#Metro: Last Light | Level by level
+metro_exodus | f:metrovideogame | links | Levels#Metro Exodus | Level by level
+
+# ---- Baldur's Gate, Icewind Dale, Neverwinter Nights, Pillars of Eternity ----
+baldurs_gate_enhanced_edition | f:baldursgate | pages | Prologue; Chapter One; Chapter Two; Chapter Three; Chapter Four; Chapter Five; Chapter Six; Chapter Seven | The story, chapter by chapter
+baldurs_gate_enhanced_edition | f:baldursgate | cat | Quests in Baldur's Gate (Enhanced Edition) | Every quest
+baldurs_gate_2_enhanced_edition | f:baldursgate | pages | Baldur's Gate II Chapter 1; Baldur's Gate II Chapter 2; Baldur's Gate II Chapter 3; Baldur's Gate II Chapter 4; Baldur's Gate II Chapter 5; Baldur's Gate II Chapter 6; Baldur's Gate II Chapter 7; Baldur's Gate II Chapter 8; Baldur's Gate II Chapter 9; Baldur's Gate II Chapter 10 | The story, chapter by chapter
+baldurs_gate_2_enhanced_edition | f:baldursgate | cat | Quests in Shadows of Amn (Enhanced Edition) | Every quest
+baldurs_gate_2_enhanced_edition | f:baldursgate | cat | Quests in Throne of Bhaal (Enhanced Edition) | Throne of Bhaal quests
+icewind_dale_enhanced_edition | f:icewinddale | cat | Quests @ List of quests | Every quest, in order
+neverwinter_nights_diamond_edition, neverwinter_nights_enhanced_edition | f:nwn | pages | Original campaign/walkthrough; Original campaign | The original campaign
+dungeons_dragons_neverwinter_nights_2_enhanced_edition | f:nwn2 | pages | Official campaign; Mask of the Betrayer; OC Companion Influence Guide | The campaign
+pillars_of_eternity | f:pillarsofeternity | cat | Pillars of Eternity quests @ Pillars of Eternity quests | Every quest
+
+# ---- other role-playing games ----
+deus_ex_mankind_divided | f:deusex | links | Deus Ex: Mankind Divided walkthrough | Walkthrough
+dying_light_the_following_enhanced_edition | f:dyinglight | links | Quests (Dying Light) | Every quest
+greedfall_game | f:greedfall | cat | GreedFall main quests @ GreedFall Quests | Main quests
+greedfall_game | f:greedfall | cat | GreedFall companion quests | Companion quests
+greedfall_game | f:greedfall | cat | GreedFall side quests | Side quests
+nehrim_at_fates_edge | f:nehrim | cat | Storyline quests @ Main Quest | Main quest
+nehrim_at_fates_edge | f:nehrim | cat | Side quests | Side quests
+torchlight_ii | f:torchlight | links | Torchlight II walkthrough | Main quest
+torchlight_ii | f:torchlight | cat | Quests (T2) | Every quest
+middleearth_shadow_of_mordor | f:shadowofwar | links | Shadow of Mordor Super Walkthrough | Walkthrough
+medieval_dynasty | f:medievaldynasty | cat | StoryQuests @ Quests | Story quests
+medieval_dynasty | f:medievaldynasty | cat | SideQuests | Side quests
+ultima_1 | f:ultima | pages | Ultima I Walkthrough | Walkthrough
+ultima_iv_quest_of_the_avatar | f:ultima | pages | Dungeon Solution for Ultima IV | Dungeons
+ultima_v | f:ultima | pages | Ultima V Walkthrough; Dungeon Solution for Ultima V; Party Members in Ultima V | Walkthrough
+ultima_vi | f:ultima | pages | Dungeon Solution for Ultima VI; Party Members in Ultima VI | Dungeons and companions
+
+# ---- action and adventure ----
+saints_row_2 | f:saintsrow | links | Missions in Saints Row 2 | Mission by mission
+saints_row_iv_reelected | f:saintsrow | links | Missions in Saints Row IV | Mission by mission
+hacknet | f:hacknet | cat | Missions @ Missions | Mission by mission
+hiveswap_friendsim | f:mspaintadventures | links | Hiveswap Friendship Simulator ~ Volume|Epilogue | Volume by volume
+penumbra_overture | f:penumbra | pages | Penumbra: Overture Walkthrough | Walkthrough
+the_falconeer | f:falconeer | links | Prologue | Prologue
+the_falconeer | f:falconeer | links | Civilian - Dunkle | Dunkle
+the_falconeer | f:falconeer | links | Imperium - Cleftspire | Cleftspire
+the_falconeer | f:falconeer | links | Imperium - Shard | Shard
+the_falconeer | f:falconeer | links | Mancer - Oberon's Reach | Oberon's Reach
+the_falconeer | f:falconeer | links | Epilogue | Epilogue
+titanic_adventure_out_of_time | f:taoot | cat | Puzzles | Puzzles
+titanic_adventure_out_of_time | f:taoot | cat | Painting Quest | The painting
+titanic_adventure_out_of_time | f:taoot | cat | Rubaiyat Quest | The Rubaiyat
+titanic_adventure_out_of_time | f:taoot | cat | Notebook Quest | The notebook
+moonlighter | f:moonlighter | pages | How to play guide for Moonlighter; Golem Dungeon; Forest Dungeon; Desert Dungeon; Tech Dungeon; Wanderer Dungeon; Between Dimensions | Dungeon by dungeon
+block_story | f:block-story | pages | Quests | Every quest
+
+# ---- strategy and building ----
+arma_cold_war_assault | f:armedassault | pages | Cold War Crisis (campaign); Resistance (campaign) | The campaigns
+arma_cold_war_assault | f:armedassault | cat | Missions (Cold War Assault) | Every mission
+arma_gold_edition | f:armedassault | pages | Armed Assault (campaign) | The campaign
+arma_gold_edition | f:armedassault | cat | Missions (ArmA) | Every mission
+xcom_2 | f:xcom | cat | Missions (XCOM 2) | Missions
+xcom_2 | f:xcom | cat | Guides (XCOM 2) | Class guides
+northgard | f:northgard | pages | Rig's Saga | The story campaign
+terraria | g:terraria | pages | Guide:Getting started; Guide:Walkthrough; Guide:Walkthrough/Hardmode; Guide:Game progression | From the first night to the last boss
+dont_starve | g:dontstarve | pages | Guides/Getting Started Guide; Guides/Surviving the first month; Guides/Adventure Mode Guide | Getting through it
