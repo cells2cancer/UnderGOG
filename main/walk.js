@@ -116,6 +116,27 @@ function spec(at) {
   const i = s.indexOf('#'); return { where: (i < 0 ? s : s.slice(0, i)).trim(), sec: i < 0 ? '' : s.slice(i + 1).trim(), idx, strict, only };
 }
 
+// StrategyWiki sorts a guide's pages under headings: Getting Started, Walkthrough, Appendices. The pages under
+// "Walkthrough" are the step-by-step ones. The rest are the manual: controls, weapons, lists.
+function tocGroups(root) {
+  const out = [], at = new Map(); let g = '', h = '';
+  const go = n => {
+    if (typeof n === 'string') return;
+    if (H.has(n, /^toc_h2/)) { g = txt(n).trim(); h = ''; } else if (H.has(n, /^toc_h3/)) h = txt(n).trim();
+    if (n.t === 'a') { const t = title(n.a.href); if (!t || NS.test(t) || H.has(n, /^new$/)) return; const k = t.toLowerCase(), was = at.get(k); if (was) { if (!was.g && g) { was.g = g; was.h = h; } return; } const e = { n: t, t: txt(n).trim() || t, g, h }; at.set(k, e); out.push(e); return; }
+    n.c.forEach(go);
+  };
+  go(root); return out;
+}
+const REFGROUP = /^(getting started|gameplay|basics|the basics|appendi\w*|reference|extras?|multiplayer|miscellaneous|misc|other|general|lists?|data|introduction|about)$/i;
+const REFNAME = /^(overview|gameplay|controls?|characters?|weapons?|items?|enem(y|ies)|monsters?|achievements?.*|troph.*|cheats?|multiplayer|upgrades?|skills?|perks?|units?|buildings?|getting started|basics|interface|storyline|scoring|power-?ups?|credits|versions?|tips.*|faq)$/i;
+// Is this page a step of the walkthrough, or part of the manual? Pages from other wikis were picked one by one, so they all are.
+function step(b, p, i) {
+  if (b.site !== 'sw') return true;
+  if (b.pages.some(x => x.g)) return p.g ? !REFGROUP.test(p.g) : /^walk-?through$/i.test(p.t);
+  return i > 0 && !REFNAME.test(p.t);
+}
+
 // ---- which pages belong to a book ----
 // io: { ask(site, params), getPage(site, title) }.  Gives [{ n: page title, t: what to call it }], or null when the book isn't there.
 async function pagesOf(b, io) {
@@ -141,8 +162,9 @@ async function pagesOf(b, io) {
     const toc = names.find(n => /\/Table of Contents$/i.test(n)), all = names.filter(n => n !== toc && !/\/(Table of Contents|Gallery\/.*|Header.*|Footer.*|Translations?|Videos?)$/i.test(n)), label = {};
     let order = [];
     const from = async t => { const x = await listed(t, true); if (x) for (const k of x.l) { const n = all.find(y => same(y, k.n)); if (n && !order.includes(n)) { order.push(n); if (k.t && s === 'sw') label[n] = k.t; } } };
-    if (toc) await from(toc); else if (s !== 'sw') await from(idx || root);
-    return [root, ...order, ...all.filter(n => !order.includes(n)).sort(natural)].filter((n, i) => !i || ok(n)).map(n => ({ n, t: label[n] || (n === root ? 'Overview' : short(n, root)) }));
+    const group = {}; if (toc && s === 'sw') { const p = await io.getPage(s, toc); if (p) for (const k of tocGroups(H.parse(p.text))) { const n = all.find(y => same(y, k.n)); if (n && !order.includes(n)) { order.push(n); label[n] = k.t; group[n] = { g: k.g, h: k.h }; } } }
+    else if (toc) await from(toc); else if (s !== 'sw') await from(idx || root);
+    return [root, ...order, ...all.filter(n => !order.includes(n)).sort(natural)].filter((n, i) => !i || ok(n)).map(n => ({ n, t: label[n] || (n === root ? 'Overview' : short(n, root)), ...(group[n] || {}) }));
   }
   // links / all: a contents page, then the pages it lists
   const x = await listed(b.at.replace(/\s~\s.+$/, ''), b.kind === 'all'); if (!x) return null;
@@ -180,4 +202,4 @@ async function discover(g, src, io) {
   return out;
 }
 
-module.exports = { AUTO, KNOWN, site, free, wanted, skip, hints, ownHtml, OWN, OWN_MAX, id, pre, pagesOf, linksIn, part, body, short, spec, discover, natural, _: { title, head, top, base, plain, put: (key, books) => { wanted(key); list.set(key, books); } } };
+module.exports = { AUTO, KNOWN, site, free, wanted, skip, hints, ownHtml, OWN, OWN_MAX, step, tocGroups, id, pre, pagesOf, linksIn, part, body, short, spec, discover, natural, _: { title, head, top, base, plain, put: (key, books) => { wanted(key); list.set(key, books); } } };

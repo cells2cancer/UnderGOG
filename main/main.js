@@ -31,7 +31,7 @@ function boot() {
   const U = require('./util');
   const { Library } = require('./library');
   const { Jobs } = require('./jobs');
-  const walkBooks = require('./walk'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), nonet = require('./nonet'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
+  const walkBooks = require('./walk'), guideIndex = require('./guideindex'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), nonet = require('./nonet'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
   let upd = null;
   const gameKeys = new keyTools.Keys(globalShortcut);
 
@@ -360,7 +360,8 @@ function boot() {
     guidesSave: async () => {
       const r = await dialog.showOpenDialog(win1, { title: 'Where should the guides go?', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return 0;
       const d = path.join(r.filePaths[0], 'UnderGOG Guides'); await fsp.mkdir(d, { recursive: true }); let n = 0;
-      for (const g of lib.games) try { await fsp.copyFile(await guideFile(g), path.join(d, `${U.safeName(g.title)}.html`)); n++; } catch {}
+      const rows = []; for (const g of lib.games) try { const name = `${U.safeName(g.title)}.html`; await fsp.copyFile(await guideFile(g), path.join(d, name)); rows.push({ title: g.title, href: encodeURIComponent(name) }); n++; } catch {}
+      if (rows.length) await fsp.writeFile(path.join(d, '!' + guideIndex.NAME), guideIndex.make(rows));       // the "!" keeps the list at the top of the folder
       shell.openPath(d); return n;
     },
     // ---- the folder for reinstalling without internet ----

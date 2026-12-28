@@ -7,6 +7,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { readJson, writeJson, walk, freeSpace, safeName, isWin } = require('./util');
+const index = require('./guideindex');
 let ofs; try { ofs = require('original-fs'); } catch { ofs = fs; } // the plain file system: an .asar is just a file
 
 const NAME = 'UnderGOG Offline Install', SETUPS = ['UnderGOG-Setup.exe', 'UnderGOG-Server-Setup.exe', 'UnderGOG-Linux.run', 'UnderGOG-Server-Linux.run'];
@@ -65,6 +66,8 @@ async function run() {
     for (const d of ['wikis', 'updates']) { const keep = new Set(all.map(x => x.rel)); for (const n of await fsp.readdir(path.join(to, d)).catch(() => [])) if (/\.(zim|asar|json|tmp)$/.test(n) && n !== 'wikis.json' && !keep.has(path.join(d, n))) await ofs.promises.rm(path.join(to, d, n), { force: true }); }
     for (const n of SMALL) { const j = await readJson(path.join(data, n), null); if (j == null) continue; if (n === 'settings.json') delete j.server; await writeJson(path.join(to, n), j); }
     const g = path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'); await fsp.writeFile(path.join(dir, 'UnderGOG guide.html'), await fsp.readFile(g)); await fsp.writeFile(path.join(dir, 'START HERE.txt'), README.replace(/\n/g, '\r\n'));
+    // The guides are plain web pages. This one lists them, so they can be read straight from this folder with no UnderGOG at all.
+    { const games = await readJson(path.join(data, 'library.json'), []), rows = []; for (const g of Array.isArray(games) ? games : []) if (g && g.key && g.title && (await stat(path.join(to, 'art', g.key, 'guide.html')))) rows.push({ title: g.title, href: encodeURI(`${tag}/art/${g.key}/guide.html`) }); if (rows.length) await fsp.writeFile(path.join(dir, index.NAME), index.make(rows)); }
     if (!isWin) S.same = (await stat(dir)).dev === (await stat(data)).dev;
     const size = all.reduce((n, x) => n + x.st.size, 0), at = Date.now(); await writeJson(path.join(to, 'saved.json'), { app: 'UnderGOG', who, tag, at, size, games: (await readJson(path.join(data, 'library.json'), [])).length, wikis: all.filter(x => x.rel.startsWith('wikis')).length }); await put({ at, size });
     if (late && !cfg.setups) S.error = 'Everything is saved except the installers. They get added when there’s internet.';
@@ -119,7 +122,14 @@ const api = ({ pick, open, again }) => ({
   keepBackFrom: async () => { const d = await pick(`Pick the folder called ${NAME}`); if (!d) return; const f = (await look(d)) || (await look(path.join(d, NAME))) || (await look(path.dirname(d))); if (!f) throw new Error('There’s no saved copy for this program in that folder.'); await restore(f.from); again(); },
 });
 const setup = n => (cfg.dir && SETUPS.includes(n) && (cfg.files || {})[n] ? path.join(cfg.dir, n) : null);
-const README = `PUTTING UNDERGOG BACK, WITH NO INTERNET
+const README = `READING A GAME'S GUIDE OR WALKTHROUGH WITHOUT UNDERGOG
+
+Open "Game guides.html" in this folder. It lists every game. The guides are
+ordinary web pages: any web browser opens them, with no UnderGOG, no server
+and no internet.
+
+
+PUTTING UNDERGOG BACK, WITH NO INTERNET
 
 This folder holds everything UnderGOG needs: both installers, the pictures,
 the game guides, the whole wikis you downloaded, and your settings.

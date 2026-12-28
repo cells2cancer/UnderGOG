@@ -120,7 +120,7 @@ async function fromWp(title) {
 const io = { ask, getPage };
 async function fromBook(b, have, keep) {
   const s = siteOf(b.site), pre = walk.pre(b), sw = b.site === 'sw';
-  const out = { site: b.site, kind: b.kind, at: b.at, title: b.title || '', pre, name: s.name, lic: s.lic, licUrl: s.licUrl, page: s.page, pages: [], order: (have && have.order) || null };
+  const out = { site: b.site, kind: b.kind, at: b.at, title: b.title || '', pre, name: s.name, lic: s.lic, licUrl: s.licUrl, page: s.page, pages: [], order: (!sw && have && have.order) || null };      // StrategyWiki's list is asked for afresh: it also says which pages are steps
   if (!sw && !(have && have.order)) {            // what the wiki calls itself, and whether it lets its pages be copied
     const j = await ask(b.site, { action: 'query', meta: 'siteinfo', siprop: 'general|rightsinfo' }).catch(e => { if (e.status !== 404 && e.status !== 410) throw e; return {}; }), q = j.query || {}, r = q.rightsinfo || {};      // gone is gone; any other "no" may pass, so it's asked again later
     if (!q.general) return { ...out, done: true, no: 'missing' };           // the wiki has moved or closed
@@ -134,7 +134,7 @@ async function fromBook(b, have, keep) {
   const link = linker(h => { if (!h.startsWith('/wiki/')) return null; let [n] = h.slice(6).split('#'); try { n = decodeURIComponent(n).replace(/_/g, ' '); } catch { return null; } const hit = in_.has(n.toLowerCase()) && order.find(x => x.n.toLowerCase() === n.toLowerCase()); return hit ? '#' + pre + slug(hit.n) : null; });
   for (const [i, x] of order.entries()) {
     const was = have && have.pages && have.pages.find(p => p.n === x.n);
-    if (was) { out.pages.push(was); seen.add(was.as || was.n); continue; }
+    if (was) { if (x.g != null) { was.g = x.g; was.h = x.h || ''; } out.pages.push(was); seen.add(was.as || was.n); continue; }
     now && (now.step = `walkthrough page ${i + 1} of ${order.length}`); tell();
     const p = await getPage(b.site, x.n).catch(e => { if (e.quiet || !e.status) throw e; return null; }); if (!p || seen.has(p.title)) continue;   // two names for one page: keep it once
     seen.add(p.title);
@@ -142,10 +142,17 @@ async function fromBook(b, have, keep) {
     // A walkthrough has hundreds of pages. Each keeps its maps and screenshots, up to a dozen, but not the little icons beside every name.
     const img = sw ? take : (src, w, h, alt) => ((w && w < 44 && (!h || h < 44)) || shown >= 12 ? ' ' : (shown++, take(src, w, h, alt)));
     const html = H.clean(sw ? H.parse(p.text) : walk.body(H.parse(p.text)), { pre: `${pre}${slug(x.n)}-`, shift: 1, img, link }).trim();
-    if (html.replace(/<(?!img)[^>]+>/g, '').trim().length > 20) out.pages.push({ n: x.n, as: p.title, t: x.t, html, pics });
+    if (html.replace(/<(?!img)[^>]+>/g, '').trim().length > 20) out.pages.push({ n: x.n, as: p.title, t: x.t, html, pics, ...(x.g != null ? { g: x.g, h: x.h || '' } : {}) });
     if (out.pages.length % 10 === 0) await keep(out);
   }
-  out.done = true; return out;
+  out.done = true; out.sorted = 1; return out;
+}
+// A StrategyWiki guide saved by an older version doesn't know which of its pages are the walkthrough and which the manual.
+// Its contents page says. That is three small questions per guide, and nothing is downloaded again.
+async function sort(b, old) {
+  const l = await walk.pagesOf(b, io).catch(e => { if (e.quiet || !e.status) throw e; return null; });
+  if (l) { const m = new Map(l.map(x => [x.n, x])); for (const p of old.pages) { const x = m.get(p.n); if (x && x.g != null) { p.g = x.g; p.h = x.h || ''; } } }
+  old.sorted = 1;
 }
 // Older saves kept StrategyWiki's pages under "sw". They become books, so nothing is fetched a second time.
 function saved(data, src) {
@@ -154,7 +161,7 @@ function saved(data, src) {
 }
 // Which books a game should have: the ones on our list, then StrategyWiki's. A game on neither gets looked up, now and then.
 const listed = (key, src) => [...walk.wanted(key), ...((src && src.sw) || []).map(t => ({ site: 'sw', kind: 'tree', at: t, title: '' }))];
-const sig = key => { const l = listed(key, lookup().get(key)); return l.length ? l.map(walk.id).join('\n') : walk.skip(key) ? 'none' : 'auto' + walk.AUTO; };
+const sig = key => { const l = listed(key, lookup().get(key)); return l.length ? 'sorted\n' + l.map(walk.id).join('\n') : walk.skip(key) ? 'none' : 'auto' + walk.AUTO; };
 async function wantBooks(g, src, data) {
   const l = listed(g.key, src); if (l.length || walk.skip(g.key)) return l;
   const a = data.auto; if (a && a.v === walk.AUTO && Date.now() - a.at < 30 * 864e5) return a.l;
@@ -166,7 +173,7 @@ async function wantBooks(g, src, data) {
 const REF = /^(overview|gameplay|controls?|characters?|weapons?|items?|enem(y|ies)|monsters?|achievements?.*|troph.*|cheats?|multiplayer|upgrades?|skills?|perks?|units?|buildings?|getting started|basics|interface|walkthrough)$/i;
 function count(l) {
   let p = 0;
-  for (const b of l) { if (b.site !== 'sw') { p += b.pages.length; continue; } const real = b.pages.filter((x, i) => i && !REF.test(x.t)).length, big = b.pages.some(x => /walkthrough/i.test(x.t) && x.html.length > 6000); if (real >= 4 || big) p += Math.max(real, 1); }
+  for (const b of l) { if (b.site !== 'sw') { p += b.pages.length; continue; } const real = b.pages.filter((x, i) => walk.step(b, x, i)).length, big = b.pages.some(x => /walkthrough/i.test(x.t) && x.html.length > 6000); if (real >= 4 || big) p += Math.max(real, 1); }
   return p;
 }
 
@@ -219,7 +226,7 @@ async function make(g, stage) {
     if (stage >= 2) try {
       const want = await wantBooks(g, src, data), l = [], rest = b => have.filter(x => !l.includes(x) && walk.id(x) !== walk.id(b));
       for (const b of want) {
-        const old = have.find(x => walk.id(x) === walk.id(b)); if (old && old.done) { l.push(old); continue; }
+        const old = have.find(x => walk.id(x) === walk.id(b)); if (old && old.done) { if (b.site === 'sw' && !old.sorted) { now && (now.step = 'sorting the walkthrough'); await sort(b, old); } l.push(old); continue; }
         const got = await fromBook(b, old, async part => { data.walk = { l: [...l, part, ...rest(b)] }; await keep(); });
         l.push(got); data.walk = { l: [...l, ...rest(b)] }; await keep();
       }
