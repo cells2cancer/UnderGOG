@@ -44,7 +44,7 @@ function clean(node, o) {
     if (n.t === 'img') {
       const set = (a.srcset || '').split(',').map(x => x.trim().split(/\s+/)).filter(x => x[1] === '2x')[0], w = +a.width || 0, h = +a.height || 0;
       if (w && w < 24 && h < 24 && !(a.alt || '').trim()) return '';
-      const src = /^data:/.test(a.src || '') || !a.src ? a['data-src'] || '' : a.src;       // some wikis only fill in a picture's address once it scrolls into view
+      const src = a['data-src'] && (/^data:/.test(a.src || '') || !a.src) ? a['data-src'] : a.src;       // some wikis only fill in a picture's address once it scrolls into view
       return o.img ? o.img((set && !/^data:/.test(set[0]) && set[0]) || src, w, h, a.alt || '') || (w < 60 && a.alt ? esc(a.alt) : '') : '';
     }
     if (n.t === 'sup' && /^\s*\[.*\]\s*$/.test(textOf(n))) return '';                       // [citation needed] and friends

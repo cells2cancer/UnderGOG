@@ -47,6 +47,20 @@ const pre = b => (b.site === 'sw' && b.kind === 'tree' ? 'sw-' : 'w' + crypto.cr
 const HINT = /clue ?books?|hint|walk-?throughs?|strategy guide|^guide$|goty guide|secret answers|play ?guide|chronicles|codex scientia|solutions?\b|survival guide|adventurer'?s guide/i;
 const hints = g => (g.extras || []).filter(e => e.type === 'docs' && HINT.test(e.title || ''));
 
+// ---- a walkthrough the owner saved themselves: a text file, or a web page saved from their browser ----
+// It becomes plain, safe text and pictures. Nothing in it can run, whatever the file held.
+const OWN = /\.(txt|text|md|nfo|faq|html?|xhtml)$/i, OWN_MAX = 30e6;
+function ownHtml(name, buf) {
+  if (!OWN.test(name)) throw new Error('That kind of file can’t be added. Use a text file (.txt) or a web page saved as .html.');
+  if (!buf.length) throw new Error('That file is empty.'); if (buf.length > OWN_MAX) throw new Error('That file is too big. The limit is 30 MB.');
+  let s = buf.toString('utf8'); if (s.includes('\ufffd')) s = buf.toString('latin1'); s = s.replace(/^\ufeff/, '');             // old text files aren't always UTF-8
+  if (!/\.(html?|xhtml)$/i.test(name) && !/^\s*(<!doctype html|<html[\s>])/i.test(s)) return `<pre class="own">${H.esc(s.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''))}</pre>`;
+  const doc = s.replace(/<head[\s>][\s\S]*?<\/head>/i, '').replace(/<(nav|footer|header|aside|form)[\s>][\s\S]*?<\/\1>/gi, '');
+  const html = H.clean(H.parse(doc), { pre: 'own-', shift: 1, img: (src, w, h, alt) => (/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/.test(src || '') ? `<img src="${src.replace(/\s+/g, '')}" alt="${H.esc(alt || '')}">` : ''), link: h => (/^https:\/\//i.test(h) ? h : null) }).trim();
+  if (html.replace(/<[^>]+>/g, '').trim().length < 40) throw new Error('There was no text to read in that page. Try saving it as a text file instead.');
+  return html;
+}
+
 // ---- reading a wiki page ----
 const NS = /^(file|image|category|special|template|help|user|talk|mediawiki|module|forum|blog|user blog|message wall|thread|board|map|[a-z ]+ talk):/i;
 const DROP = /^(references?|external links?|see also|gallery|videos?|navigation|site navigation|behind the scenes|speedrunning|current records|statistics|map data|things|technical information|inspiration and development|sources|footnotes|notes and references|appearances|trivia|deathmatch|demo files|external references|translations|achievements?( and trophies)?|trophies|soundtrack|music|media|images|screenshots|areas ?\/ ?screenshots|videos? walkthroughs?|video guides?)$/i;
@@ -166,4 +180,4 @@ async function discover(g, src, io) {
   return out;
 }
 
-module.exports = { AUTO, KNOWN, site, free, wanted, skip, hints, id, pre, pagesOf, linksIn, part, body, short, spec, discover, natural, _: { title, head, top, base, plain, put: (key, books) => { wanted(key); list.set(key, books); } } };
+module.exports = { AUTO, KNOWN, site, free, wanted, skip, hints, ownHtml, OWN, OWN_MAX, id, pre, pagesOf, linksIn, part, body, short, spec, discover, natural, _: { title, head, top, base, plain, put: (key, books) => { wanted(key); list.set(key, books); } } };

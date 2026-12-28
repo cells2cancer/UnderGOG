@@ -71,7 +71,7 @@ Also: verify and repair, automatic save backups, screenshots with a key you choo
 ## Good to know
 
 - **Reinstalling without internet:** the server keeps a folder called `UnderGOG Offline Install` next to the backup, with both installers, every guide, picture and wiki, and the settings. A fresh install finds it and puts everything back.
-- Parts of the guides come from PCGamingWiki, Wikipedia and StrategyWiki. Walkthroughs also come from UESP, DoomWiki.org and game wikis on Fandom and wiki.gg. UnderGOG only copies from wikis that say their pages may be copied, fetches them on your own computer, credits them in every guide, and doesn't keep copies here. A few games have no such walkthrough. Their guide links to a web search instead.
+- Parts of the guides come from PCGamingWiki, Wikipedia and StrategyWiki. Walkthroughs also come from UESP, DoomWiki.org and game wikis on Fandom and wiki.gg. UnderGOG only copies from wikis that say their pages may be copied, fetches them on your own computer, credits them in every guide, and doesn't keep copies here. A few games have no such walkthrough. For those you can add your own: a text file or a web page you saved yourself. It's kept in the game's guide for your own use at home, and nothing in it can run.
 
 - It reads a backup made with [gogrepoc](https://github.com/kalanyr/gogrepoc). You need your own GOG account and games. No games are included here.
 - It never uses GOG Galaxy, and there's no account to make.

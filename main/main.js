@@ -31,7 +31,7 @@ function boot() {
   const U = require('./util');
   const { Library } = require('./library');
   const { Jobs } = require('./jobs');
-  const meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), nonet = require('./nonet'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
+  const walkBooks = require('./walk'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), nonet = require('./nonet'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
   let upd = null;
   const gameKeys = new keyTools.Keys(globalShortcut);
 
@@ -182,6 +182,11 @@ function boot() {
     const f = guides.file(g.key); if (await U.exists(f)) return f;
     if (g.remote && lib.remote) try { return await lib.remote.save('/ug/asset', { k: g.key, f: 'guide.html' }, null, f); } catch {}
     return guides.ensure(g);
+  }
+  // With a server, the guide lives there: the server changes it, then this computer takes the new copy. Without one, it's changed right here.
+  async function walkOwn(g, far, here) {
+    if (g.remote && lib.remote && !guides.special(g)) { const j = await far(); await lib.remote.save('/ug/asset', { k: g.key, f: 'guide.html' }, null, guides.file(g.key)); if (j && j.g) await guides.adopt({ [g.key]: j.g }, true); } else await here();
+    const w = guideWins.get(g.key); if (w && !w.isDestroyed()) w.close();
   }
   async function openGuide(key, hash) {
     const g = lib.get(key), f = await guideFile(g), old = guideWins.get(key);
@@ -339,6 +344,14 @@ function boot() {
     // ---- game guides ----
     gameGuide: (key, part) => openGuide(key, part),
     gameGuideAgain: async key => { const g = lib.get(key); if (g.remote && lib.remote && !guides.special(g)) { await offlineMsg(g, () => lib.remote.save('/ug/asset', { k: key, f: 'guide.html' }, null, guides.file(key))); } else await guides.refresh(g).catch(e => { throw new Error(/ENOTFOUND|INTERNET|fetch|network|abort/i.test(String(e.message) + e.code) ? 'No internet right now, so the guide you have was kept.' : e.message); }); lib.push(); const w = guideWins.get(key); if (w && !w.isDestroyed()) w.reload(); },
+    // ---- walkthroughs: look for one online, or add one the owner saved themselves ----
+    walkFind: key => openUrl('https://www.google.com/search?q=' + encodeURIComponent(`${lib.get(key).title} walkthrough`.replace(/[™®©]/g, ''))),
+    walkAdd: async key => {
+      const g = lib.get(key), r = await dialog.showOpenDialog(win1, { title: `Pick the walkthrough you saved for ${g.title}`, properties: ['openFile'], filters: [{ name: 'Text files and saved web pages', extensions: ['txt', 'text', 'md', 'nfo', 'faq', 'html', 'htm', 'xhtml'] }] }); if (r.canceled || !r.filePaths[0]) return null;
+      const f = r.filePaths[0]; if ((await fsp.stat(f)).size > walkBooks.OWN_MAX) throw new Error('That file is too big. The limit is 30 MB.');
+      await walkOwn(g, () => lib.remote.put('/ug/walk-own', { k: key, n: path.basename(f) }, fs.readFileSync(f)), async () => guides.addOwn(g, path.basename(f), await fsp.readFile(f))); return guides.row(key);
+    },
+    walkRemove: async key => { const g = lib.get(key); await walkOwn(g, () => lib.remote.post('/ug/walk-own-del?k=' + encodeURIComponent(key), {}), () => guides.removeOwn(g)); return guides.row(key); },
     gameGuideSave: async key => {
       const g = lib.get(key), f = await guideFile(g), r = await dialog.showSaveDialog(win1, { title: 'Save this guide', defaultPath: path.join(app.getPath('documents'), `${U.safeName(g.title)} guide.html`), filters: [{ name: 'Web page', extensions: ['html'] }] });
       if (r.canceled) return false; await fsp.copyFile(f, r.filePath); return true;

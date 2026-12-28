@@ -1,0 +1,20 @@
+// A connected PC hands the server its owner's own walkthrough. The server keeps it in the game's guide, and only paired computers may do that.
+const fs=require('fs'),assert=require('assert'),http=require('http');const M='../main/',R='/tmp/fx',D=R+'/data-ws';
+const meta=require(M+'meta'),inno=require(M+'inno'),extras=require(M+'extras'),guides=require(M+'guides'),{Library}=require(M+'library'),{Server}=require(M+'server'),rem=require(M+'remote');
+const send=(u,o={},body)=>new Promise((ok,no)=>{const q=http.request(u,{method:o.method||'GET',headers:o.headers||{}},r=>{let b='';r.on('data',d=>b+=d);r.on('end',()=>ok([r.statusCode,b]))});q.on('error',no);q.end(body)});
+(async()=>{fs.rmSync(D,{recursive:true,force:true});fs.cpSync(R+'/data',D,{recursive:true});fs.rmSync(D+'/state.json',{force:true});
+ meta.init(D+'/art',async()=>({ok:false,status:404}));inno.init('innoextract',D+'/store');extras.init(D+'/extras');await guides.init(D,async()=>({ok:false,status:404,headers:new Map(),json:async()=>({})}),()=>{});
+ let srv;const lib=new Library(D,()=>srv&&srv.bump());lib.headless=true;await lib.open({roots:[R+'/GOG-Backup']});const cfg={id:'srv-w',name:'GAMES-PC',code:'123456',devices:[]};
+ srv=new Server(lib,cfg,async()=>{},()=>{});await srv.start();await lib.scan();guides.halt();while(lib.keeping||guides.status([]).busy)await new Promise(r=>setTimeout(r,50));
+ const base='http://127.0.0.1:'+srv.port,c=await rem.pair('127.0.0.1:'+srv.port,'123456','me'),far=new rem.Remote({url:base,token:c.token}),key='silence',txt=Buffer.from('SILENCE WALKTHROUGH\n1. Wake Renie up.\n2. Find the cushion.\n');
+ assert.equal((await send(base+'/ug/walk-own?k='+key+'&n=a.txt',{method:'POST'},txt))[0],401,'nobody without a code');
+ assert.equal((await send(base+'/ug/walk-own?k='+key+'&n=a.txt',{method:'POST',headers:{Authorization:'Bearer '+'a'.repeat(43)}},txt))[0],401);
+ assert.equal((await send(base+'/ug/walk-own?k='+key+'&n=a.txt',{headers:{Authorization:'Bearer '+c.token}}))[0],401,'reading can’t write');
+ await assert.rejects(far.put('/ug/walk-own',{k:'no_such_game',n:'a.txt'},txt),e=>e.status===404);
+ await assert.rejects(far.put('/ug/walk-own',{k:key,n:'virus.exe'},txt),/can’t be added/);
+ const j=await far.put('/ug/walk-own',{k:key,n:'Silence walkthrough.txt'},txt);assert.equal(j.g.mine,1);
+ const all=await far.json('/ug/assets');assert.equal(all[key].g.mine,1);assert(all[key].files.some(f=>f[0]==='guide.html'));
+ const [code,page]=await send(base+'/ug/asset?k='+key+'&f=guide.html',{headers:{Authorization:'Bearer '+c.token}});assert.equal(code,200);assert(/2\. Find the cushion\./.test(page)&&/href="#own-0">Silence walkthrough</.test(page),'the guide every computer copies has it');
+ assert(!fs.readdirSync(D+'/art/'+key).some(f=>/\.txt$/.test(f)),'the file itself isn’t kept anywhere it could be opened as a program');
+ await far.post('/ug/walk-own-del?k='+key,{});assert.equal((await far.json('/ug/assets'))[key].g.mine,0);assert(!/Find the cushion/.test((await send(base+'/ug/asset?k='+key+'&f=guide.html',{headers:{Authorization:'Bearer '+c.token}}))[1]));
+ console.log('WALK SERVER OK');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

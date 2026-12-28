@@ -70,4 +70,15 @@ const S=t=>t.replace(/ /g,'_').replace(/[^\w/().-]/g,''),read=k=>fs.readFileSync
  // ---- the internet goes away halfway ----
  const later={key:'brand_new',id:'99',title:'Brand New Game',extras:[]};on=false;await guides.run([later]);assert.equal(guides.row('brand_new').stage,0);on=true;guides.retry();await guides.run([later]);assert.equal(guides.row('brand_new').stage,2);
  await guides.adopt({far_game:{stage:2,size:5,pages:9,walk:9,hints:0,at:5,v:2}});assert.equal(guides.row('far_game').walk,9);assert.equal(guides.own('far_game'),null);
+ // ---- a walkthrough the owner saved themselves ----
+ {const txt=Buffer.from('RIVEN WALKTHROUGH\r\n=================\r\n  1. Go to the <dome> & turn the caf\xe9 lever.\r\n     +--+\r\n     |  |  map\r\n','latin1');
+  assert.throws(()=>walk.ownHtml('x.exe',txt),/can’t be added/);assert.throws(()=>walk.ownHtml('x.txt',Buffer.alloc(0)),/empty/);
+  const web=Buffer.from('<!doctype html><html><head><title>TITLEJUNK</title><style>p{}</style></head><body><nav>NAVJUNK</nav><h1>Myst IV</h1><p onclick="x()">Pull the <b>left</b> handle first, then the right one, and wait.</p><script>alert(1)</script><img src="https://evil.example/t.gif"><img src="data:image/png;base64,iVBORw0KGgo=" alt="map"><a href="javascript:alert(1)">bad</a> <a href="https://ok.example/p">more</a><iframe src="https://evil.example"></iframe></body></html>');
+  const w=walk.ownHtml('Myst IV.html',web);assert(/Pull the <b>left<\/b> handle/.test(w)&&/src="data:image\/png;base64,iVBORw0KGgo="/.test(w)&&/href="https:\/\/ok\.example\/p"/.test(w));assert(!/TITLEJUNK|NAVJUNK|alert|onclick|evil\.example|javascript:|<script|<iframe|<style/.test(w),'nothing in a saved page can run');
+  assert.equal(await guides.addOwn(quiet,'Riven_walkthrough.txt',txt),1);let q=read('quiet_game'),o=sec(q,'own-0');
+  assert(/<pre class="own">RIVEN WALKTHROUGH\n=+\n  1\. Go to the &lt;dome&gt; &amp; turn the café lever\.\n     \+--\+/.test(o),'a text file keeps its shape, letter for letter');assert(/Your own walkthrough<\/h3>/.test(sec(q,'wiki'))&&/href="#own-0">Riven walkthrough</.test(sec(q,'wiki'))&&!/No walkthrough could be saved/.test(sec(q,'wiki')));
+  assert.equal(guides.row('quiet_game').mine,1);assert.equal(guides.row('quiet_game').stage,2);assert.deepEqual(guides.status([elder,hit,doom,lone,quiet]).nowalk,[]);
+  await guides.addOwn(quiet,'Myst IV.html',web);assert.equal(guides.row('quiet_game').mine,2);assert(/Pull the/.test(sec(read('quiet_game'),'own-1')));await guides.addOwn(quiet,'Riven_walkthrough.txt',Buffer.from('second try, same name'));assert.equal(guides.row('quiet_game').mine,2,'the same name replaces');
+  const hh=hits.length;await guides.run([quiet]);assert.equal(hits.length,hh);assert(/second try/.test(read('quiet_game')),'it stays when the guide is put together again');
+  await guides.removeOwn(quiet);assert.equal(guides.row('quiet_game').mine,0);assert(!/own-0/.test(read('quiet_game'))&&/No walkthrough could be saved/.test(sec(read('quiet_game'),'wiki')));console.log('your own walkthrough ok');}
  console.log('WALK OK');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

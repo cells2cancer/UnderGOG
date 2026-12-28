@@ -229,7 +229,7 @@ async function make(g, stage) {
     const pics = await savedPics(key); now.step = 'pictures'; tell();
     const miss = stage ? await getPics(want, pics) : 0;
     const size = await write(g, data, pics);
-    log[key] = { v: V, app: own(key).length, at: Date.now(), size, local: isDs(g) && !!whereIs(g) ? 1 : 0, stage: err ? Math.max(was.stage || 0, 0) : stage, miss, pages: books.reduce((n, x) => n + x.pages.length, 0), walk: count(books), hints: walk.hints(g).length, w: stage >= 2 && !err ? sig(key) : was.w || '' };
+    log[key] = { v: V, app: own(key).length, at: Date.now(), size, local: isDs(g) && !!whereIs(g) ? 1 : 0, stage: err ? Math.max(was.stage || 0, 0) : stage, miss, pages: books.reduce((n, x) => n + x.pages.length, 0), walk: count(books), hints: walk.hints(g).length, mine: (data.own || []).length, w: stage >= 2 && !err ? sig(key) : was.w || '' };
     if (err) log[key].tried = Date.now();
     await saveLog();
   } finally { now = null; tell(); }
@@ -237,7 +237,16 @@ async function make(g, stage) {
 }
 
 // Our own text changed, or the game was installed since: put the file together again from what's already saved. No internet needed.
-async function rewrite(g, stage) { const data = await readJson(work(g.key), null); if (!data) return make(g, 0); const books = saved(data, data.map || lookup().get(g.key) || {}), size = await write(g, data, await savedPics(g.key)); log[g.key] = { ...log[g.key], v: V, app: own(g.key).length, at: Date.now(), size, stage, local: isDs(g) && !!whereIs(g) ? 1 : 0, walk: count(books), hints: walk.hints(g).length }; await saveLog(); tell(); }
+async function rewrite(g, stage) { const data = await readJson(work(g.key), null); if (!data) return make(g, 0); const books = saved(data, data.map || lookup().get(g.key) || {}), size = await write(g, data, await savedPics(g.key)); log[g.key] = { ...log[g.key], v: V, app: own(g.key).length, at: Date.now(), size, stage, local: isDs(g) && !!whereIs(g) ? 1 : 0, walk: count(books), hints: walk.hints(g).length, mine: (data.own || []).length }; await saveLog(); tell(); }
+// A walkthrough the owner picked themselves. It is kept with the game's guide, so it is saved, shared and read like the rest.
+async function addOwn(g, name, buf) {
+  if (now && now.key === g.key) throw new Error('This game’s guide is being put together right now. Try again in a minute.');
+  const html = walk.ownHtml(name, buf), f = work(g.key), data = (await readJson(f, null)) || { v: V, src: {} };
+  const title = String(name).replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').replace(/[<>]/g, '').trim().slice(0, 80) || 'My walkthrough';
+  data.own = [...(data.own || []).filter(o => o.t !== title), { t: title, html, at: Date.now() }].slice(-8); await writeJson(f, data);
+  await rewrite(g, (log[g.key] || {}).stage || 0); return data.own.length;
+}
+async function removeOwn(g) { const f = work(g.key), data = await readJson(f, null); if (!data || !data.own) return; delete data.own; await writeJson(f, data); await rewrite(g, (log[g.key] || {}).stage || 0); }
 const row = key => { const a = log[key], b = far[key]; return a && b ? (b.at > a.at ? b : a) : a || b || null; };
 async function ensure(g) { if (!(await exists(file(g.key)))) await make(g, 0); return file(g.key); }
 
@@ -266,10 +275,10 @@ async function refresh(g) {
 }
 const again_ = () => { for (const r of Object.values(log)) delete r.tried; };
 const halt = () => { stop = true; };
-const has = g => { const r = row(g.key) || {}; return !!(r.walk || r.hints || walk.hints(g).length); };
+const has = g => { const r = row(g.key) || {}; return !!(r.walk || r.mine || r.hints || walk.hints(g).length); };
 const status = games => { const l = games.filter(g => !g.regId && g.backedUp !== false); return { total: l.length, ready: l.filter(g => (row(g.key) || {}).stage >= 2).length, walk: l.filter(has).length, nowalk: l.filter(g => !has(g) && (row(g.key) || {}).stage >= 2).map(g => g.title).sort(), busy, left: l.filter(g => !((row(g.key) || {}).stage >= 2)).slice(0, 6).map(g => ({ title: g.title, why: trouble[g.key] || null })), now: now && { title: now.title, step: now.step || '' }, size: l.reduce((n, g) => n + ((row(g.key) || {}).size || 0), 0) }; };
 const stamp = () => Object.values(log).reduce((n, r) => Math.max(n, r.at), 0);
 const special = g => isDs(g) && !!whereIs(g);
 // What the server knows about the guides it made: this computer copies the files, so it has no notes of its own on them.
-async function adopt(rows) { const next = {}; for (const [k, r] of Object.entries(rows || {})) if (r) next[k] = { stage: r.stage, size: r.size, pages: r.pages, walk: r.walk, hints: r.hints, at: r.at }; if (JSON.stringify(next) === JSON.stringify(far)) return; far = next; await writeJson(path.join(dir, 'guides-server.json'), far).catch(() => {}); tell(); }
-module.exports = { special, init, retry: again_, rewrite, run, make, ensure, refresh, halt, status, row, adopt, own: key => log[key] || null, file, stamp, lookup, SITES, _: { fromPc, fromWp, fromBook, count } };
+async function adopt(rows, more) { const next = more ? { ...far } : {}; for (const [k, r] of Object.entries(rows || {})) if (r) next[k] = { stage: r.stage, size: r.size, pages: r.pages, walk: r.walk, hints: r.hints, mine: r.mine, at: r.at }; if (JSON.stringify(next) === JSON.stringify(far)) return; far = next; await writeJson(path.join(dir, 'guides-server.json'), far).catch(() => {}); tell(); }
+module.exports = { special, init, retry: again_, rewrite, run, make, ensure, refresh, halt, status, row, adopt, addOwn, removeOwn, own: key => log[key] || null, file, stamp, lookup, SITES, _: { fromPc, fromWp, fromBook, count } };

@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const inno = require('./inno'), meta = require('./meta'), extras = require('./extras'), series = require('./series');
 const { atHome, bare, answer, PORT } = require('./net');
 const { inside } = require('./util');
-const web = require('./web'), guides = require('./guides'), wikis = require('./wikis');
+const web = require('./web'), guides = require('./guides'), wikis = require('./wikis'), walk = require('./walk');
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -67,6 +67,15 @@ class Server {
     if (p === '/ug/wiki-get' || p === '/ug/wiki-stop') {
       const d = q.method === 'POST' && q.headers.authorization ? this.device(q) : null, n = d && String((await this.body(q)).n || ''); if (!d || !Object.hasOwn(wikis.ALL, n)) return this.json(r, d ? 404 : 401, { error: 'Not allowed' });
       try { await (p.endsWith('get') ? wikis.start(n) : wikis.stop(n)); } catch (e) { return this.json(r, 409, { error: e.message }); } return this.json(r, 200, wikis.view());
+    }
+    // A connected computer may add its owner's own walkthrough to a game's guide, or take it out again. Browsers can't.
+    if (p === '/ug/walk-own' || p === '/ug/walk-own-del') {
+      const d = q.method === 'POST' && q.headers.authorization ? this.device(q) : null, g = d && this.lib.games.find(x => x.key === a('k') && x.backedUp !== false); if (!d || !g) return this.json(r, d ? 404 : 401, { error: 'Not allowed' });
+      try {
+        if (p.endsWith('del')) await guides.removeOwn(g);
+        else { let n = 0; const l = []; for await (const b of q) { n += b.length; if (n > walk.OWN_MAX) throw new Error('That file is too big. The limit is 30 MB.'); l.push(b); } await guides.addOwn(g, a('n').slice(0, 120), Buffer.concat(l)); }
+      } catch (e) { return this.json(r, 409, { error: e.message }); }
+      this.bump(); return this.json(r, 200, { ok: true, g: guides.row(g.key) });
     }
     if (q.method !== 'GET') return this.json(r, 405, { error: 'Not allowed' });
     if (p === '/ug/hello') return this.json(r, 200, this.hello());

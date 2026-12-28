@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0",
-  "file": "undergog-2.6.0.asar",
-  "size": 5157277,
-  "sha256": "be2aaccd83c486ff1c4d9f75ce1c80ab4f03b7f5d5e244bcb1496ef3b981c4f2",
+  "version": "2.6.1",
+  "file": "undergog-2.6.1.asar",
+  "size": 5165736,
+  "sha256": "804836f7d8694bae87faa9859839c2dd7cfa4d183cdb5baa8989aab72016002f",
   "needs": "2.1.0",
   "setups": [
     {
@@ -29,6 +29,7 @@
   "notes": [
     "Walkthroughs: a green Walkthrough button on every game's page, with step-by-step help saved for offline",
     "More than 60 games get a full walkthrough from game wikis, and new games are looked up by themselves",
+    "Add your own: the three dots on the Walkthrough button take a text file or web page you saved, and keep it with the game for every computer",
     "Games that came with their own hint book show it right under the Walkthrough button",
     "Settings shows how many games have a walkthrough, and which ones don't"
   ]
