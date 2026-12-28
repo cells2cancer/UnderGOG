@@ -41,9 +41,9 @@ Screenshots, the full description and patch notes, with manuals, soundtracks, vi
 
 <p align="center"><img src="docs/pictures/game.webp" alt="A game's page, with its extras"></p>
 
-## A guide and a walkthrough for every game
+## A guide for every game, and a walkthrough where there is one
 
-Controls, how to play, crafting, cheats and fixes, in one window you can search. A **Walkthrough** button gives step-by-step help for when you're stuck: quest by quest, mission by mission or level by level. Everything is saved on your computer or your server, so it works with no internet. New games get theirs by themselves. Each guide is one ordinary web page with its pictures inside, so it also opens in any browser with no UnderGOG at all: the folder for reinstalling without internet has a `Game guides.html` that lists them.
+Controls, how to play, crafting, cheats and fixes, in one window you can search. A **Walkthrough** button gives step-by-step help for when you're stuck: quest by quest, mission by mission or level by level. A game with no walkthrough doesn't show the button. Everything is saved on your computer or your server, so it works with no internet. New games get theirs by themselves. Each guide is one ordinary web page with its pictures inside, so it also opens in any browser with no UnderGOG at all: the folder for reinstalling without internet has a `Game guides.html` that lists them.
 
 <p align="center"><img src="docs/pictures/game-guide.webp" alt="A game guide open at its fixes"></p>
 

@@ -1,8 +1,8 @@
 {
-  "version": "2.6.3",
-  "file": "undergog-2.6.3.asar",
-  "size": 5173880,
-  "sha256": "92f53607f8b7f948c36a085fdc4cb7baba7b024a18a60d569e3ca8c3d3bdec75",
+  "version": "2.6.4",
+  "file": "undergog-2.6.4.asar",
+  "size": 5174041,
+  "sha256": "88504b62bf15c01e04f2703a06f5a24f2a22a9e6d2ae82f5f4af401bbd3db9a9",
   "needs": "2.1.0",
   "setups": [
     {
@@ -27,9 +27,7 @@
     }
   ],
   "notes": [
-    "The Walkthrough now shows only the step-by-step pages, numbered and in order. Controls, weapons and lists moved to More from the wiki",
-    "Read guides and walkthroughs with no UnderGOG at all: the offline folder has a Game guides page that opens them in any browser",
-    "Add your own: the three dots on the Walkthrough button take a text file or web page you saved",
-    "A game's manual is no longer called a hint book"
+    "A game with no walkthrough no longer shows a green Walkthrough button, and its guide has no Walkthrough part. Looking for one or adding your own is under the three dots on the purple guide bar",
+    "Every guide is rebuilt right away, so the Walkthrough shows only the step-by-step pages without waiting"
   ]
 }

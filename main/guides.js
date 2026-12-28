@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const H = require('./htmltree'), meta = require('./meta'), page = require('./guidepage'), walk = require('./walk');
 const { readJson, writeJson, exists, sleep, pool, norm } = require('./util');
 
-const V = 2, UA = 'UnderGOG/2 (personal offline game library; https://github.com/cells2cancer/UnderGOG)';
+const V = 3, UA = 'UnderGOG/2 (personal offline game library; https://github.com/cells2cancer/UnderGOG)';
 const OWN = path.join(__dirname, 'guides');
 const SITES = {
   pc: { api: 'https://www.pcgamingwiki.com/w/api.php', page: 'https://www.pcgamingwiki.com/wiki/', name: 'PCGamingWiki', lic: 'CC BY-NC-SA 3.0', licUrl: 'https://creativecommons.org/licenses/by-nc-sa/3.0/', gap: 1200 },

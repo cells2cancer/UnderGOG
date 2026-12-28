@@ -360,7 +360,7 @@ function boot() {
     guidesSave: async () => {
       const r = await dialog.showOpenDialog(win1, { title: 'Where should the guides go?', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return 0;
       const d = path.join(r.filePaths[0], 'UnderGOG Guides'); await fsp.mkdir(d, { recursive: true }); let n = 0;
-      const rows = []; for (const g of lib.games) try { const name = `${U.safeName(g.title)}.html`; await fsp.copyFile(await guideFile(g), path.join(d, name)); rows.push({ title: g.title, href: encodeURIComponent(name) }); n++; } catch {}
+      const rows = []; for (const g of lib.games) try { const name = `${U.safeName(g.title)}.html`; await fsp.copyFile(await guideFile(g), path.join(d, name)); const w = guides.row(g.key) || {}; rows.push({ title: g.title, href: encodeURIComponent(name), walk: w.walk > 0 || w.mine > 0 }); n++; } catch {}
       if (rows.length) await fsp.writeFile(path.join(d, '!' + guideIndex.NAME), guideIndex.make(rows));       // the "!" keeps the list at the top of the folder
       shell.openPath(d); return n;
     },

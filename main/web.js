@@ -24,7 +24,7 @@ function list(lib) {
 }
 function one(lib, g) {
   const d = lib.detail(g.key);
-  const w = d.wiki && wikis.view()[d.wiki]; return links({ key: g.key, title: g.title, walk: (d.guide || {}).walk || 0, hints: (d.hints || []).length, wiki: w && w.ready ? { id: d.wiki, name: w.name } : null, art: d.art, about: d.about, summary: d.summary, genres: d.genres, features: d.features, developers: d.developers, release: d.release, score: d.score, screens: d.screens, serials: d.serials, requirements: d.requirements,
+  const w = d.wiki && wikis.view()[d.wiki]; return links({ key: g.key, title: g.title, walk: (d.guide || {}).walk || 0, mine: (d.guide || {}).mine || 0, hints: (d.hints || []).length, wiki: w && w.ready ? { id: d.wiki, name: w.name } : null, art: d.art, about: d.about, summary: d.summary, genres: d.genres, features: d.features, developers: d.developers, release: d.release, score: d.score, screens: d.screens, serials: d.serials, requirements: d.requirements,
     others: (g.others || []).map(u => ({ name: u.name, os: u.os, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: !!u.incomplete, files: u.files.map(f => ({ name: f.name, size: f.size })) })),
     units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: !!u.incomplete, files: u.files.map(f => ({ name: f.name, size: f.size })) })),
     extras: g.extras.map(({ name, title, size, type }) => ({ name, title, size, type })) }, g);
