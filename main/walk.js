@@ -44,7 +44,7 @@ const id = b => `${b.site}|${b.kind}|${b.at}`;
 const pre = b => (b.site === 'sw' && b.kind === 'tree' ? 'sw-' : 'w' + crypto.createHash('sha1').update(id(b)).digest('hex').slice(0, 6) + '-');
 
 // ---- books that came with the game: clue books, hint books and official guides among its extras ----
-const HINT = /clue ?books?|hint|walk-?throughs?|strategy guide|^guide$|goty guide|secret answers|play ?guide|chronicles|codex scientia|solutions?\b|survival guide|adventurer'?s guide/i;
+const HINT = /clue ?books?|hint|walk-?throughs?|strategy guide|^guide$|goty guide|secret answers|play ?guide|chronicles|codex scientia|solutions?\b/i;       // not "survival guide": that is what some games call their manual
 const hints = g => (g.extras || []).filter(e => e.type === 'docs' && HINT.test(e.title || ''));
 
 // ---- a walkthrough the owner saved themselves: a text file, or a web page saved from their browser ----
