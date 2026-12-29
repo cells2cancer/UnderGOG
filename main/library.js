@@ -84,7 +84,7 @@ class Library {
     await pool(reg, 8, async r => { r.there = await exists(r.path); });
     this.reg = reg.filter(r => r.there);
     writeJson(this.f('installed.json'), this.reg).catch(() => {});
-    for (const s of Object.values(this.state)) { if (s.manual) s.manual.there = await exists(s.manual.exe); if (s.linux) s.linux.there = await exists(s.linux.exe); }
+    for (const s of Object.values(this.state)) { if (s.manual) s.manual.there = await exists(s.manual.exe); if (s.linux) s.linux.there = await exists(s.linux.exe); if (s.portable) s.portable.there = await exists(s.portable.exe); }
     this.push();
     this.measure();
   }
@@ -115,12 +115,13 @@ class Library {
   }
   installOf(g) {
     const n = this.st(g.key).linux; if (n && n.there) return { id: g.id, path: n.path, exe: n.exe, version: n.version || null, native: true };
+    const z = this.st(g.key).portable; if (z && z.there) return { id: g.id, path: z.path, exe: z.exe, version: z.version || null, portable: true };
     const h = this.installsOf(g)[0];
     if (h) return h;
     const m = this.st(g.key).manual;
     return m && m.there ? { id: g.id, path: m.path, exe: m.exe, version: null, manual: true } : null;
   }
-  unitInstalled(g, u) { const id = inno.cachedId(u); return !!id && this.reg.some(r => r.id === id); }
+  unitInstalled(g, u) { if (u.pack) return !!this.installOf(g) && (this.st(g.key).installedFrom || []).some(r => r.desc === u.desc && (r.os || 'windows') === (u.os || 'windows')); const id = inno.cachedId(u); return !!id && this.reg.some(r => r.id === id); }
   // Undercroft remembers which setup file it installed, so a newer one in the backup means an update.
   updateFor(g) {
     const rec = this.st(g.key).installedFrom;
@@ -162,7 +163,7 @@ class Library {
         const mine = this.games.filter(g => g.remote);
         try {
           if (!this.remote) throw new Error('Not connected');
-          const r = await this.remote.json('/ug/library');
+          const r = await this.remote.json('/ug/library', { o: 1 });
           this.rev = r.rev;
           for (const g of r.games) { Object.assign(g, { root: 'server', remote: true, dir: null }); for (const u of g.installers) inno.seed(u, u.gid); games.push(g); }
         } catch (e) { offline.push('server'); games.push(...mine); if (e.status === 401) warnings.push(e.message); this.rev = null; }
@@ -174,11 +175,13 @@ class Library {
         games.push({ ...g, kept: true, remote: false, root: null, dir: null, localBg: null, backedUp: false, extras: [] });
       }
       this.games = games; this.offline = offline; this.warnings = warnings;
+      // Games that aren't from GOG keep their details and pictures in their own folder, so those are read right now, with no internet and no waiting.
+      for (const g of games) if (g.other && g.dir && !offline.includes(g.root)) { await meta.load(g.key); if (!meta.fresh(meta.peek(g.key), g)) await meta.fetchMeta(g).catch(() => {}); }
       this.addOutsiders();
       await writeJson(this.f('library.json'), this.games);
       this.push();
       say('Matching installed games…');
-      const todo = this.games.filter(g => g.dir && !offline.includes(g.root)).flatMap(g => g.installers.filter(u => u.kind !== 'patch').map(u => [g, u]));
+      const todo = this.games.filter(g => g.dir && !g.other && !offline.includes(g.root)).flatMap(g => g.installers.filter(u => u.kind !== 'patch').map(u => [g, u]));
       await pool(todo, 4, ([g, u]) => inno.gameId(u, this.unitFile(g, u)).catch(() => null));
       this.addOutsiders();
       await this.refreshInstalled();
@@ -274,7 +277,7 @@ class Library {
   async fetchAllMeta(force = false, games = this.games) {
     if (this.metaBusy) return;
     await pool(games.filter(g => !meta.peek(g.key)), 24, g => meta.load(g.key)); this.push();   // what's already saved shows right away
-    const todo = games.filter(g => force || !meta.fresh(meta.peek(g.key)));
+    const todo = games.filter(g => force || !meta.fresh(meta.peek(g.key), g));
     if (!todo.length) return;
     this.metaBusy = true;
     let done = 0, fails = 0;
@@ -324,10 +327,10 @@ class Library {
     g.extras.forEach(e => (x[e.type] = (x[e.type] || 0) + 1));
     return {
       key: g.key, title: s.title || g.title, art: this.art(g), installed: !!i, path: i ? i.path : null, backedUp: g.backedUp, offline: this.offline.includes(g.root),
-      outside: !!g.regId, remote: !!g.remote, native: !!(i && i.native), own: !!g.own, running: this.running.has(g.key), update: up, newer: this.newerOnGog(g), fav: !!s.fav, rating: s.rating || 0, hidden: !!s.hidden, cols: s.cols || [],
+      outside: !!g.regId, remote: !!g.remote, native: !!(i && i.native), own: !!g.own, other: !!g.other, free: g.free || null, running: this.running.has(g.key), update: up, newer: this.newerOnGog(g), fav: !!s.fav, rating: s.rating || 0, hidden: !!s.hidden, cols: s.cols || [],
       played: this.timeOf(g), last: this.lastOf(g), size: g.size, isize: i && this.sizes[g.key] ? this.sizes[g.key].n : null, added: g.added, extras: x, nx: g.extras.length,
       genre: g.genre || (m.genres || [])[0] || '', genres: m.genres || [], tags: m.tags || [], feats: m.features || [], os: ['windows', 'osx', 'linux'].filter(o => (m.os && m.os.length ? m.os.includes(o) : o === 'windows' && g.installers.length) || (g.others || []).some(u => u.os === o)), lin: (g.others || []).some(u => u.os === 'linux'), series: series.of(g, this.games).map(s => s.name), dev: (m.developers || [])[0] || '', release: m.release || g.release || null, score: m.score || null,
-      incomplete: g.installers.some(u => u.incomplete && u.kind !== 'patch'),
+      incomplete: g.installers.some(u => u.incomplete && u.kind !== 'patch' && !(g.other && u.kind === 'dlc')),
     };
   }
   view() { return { games: this.games.map(g => this.row(g)), settings: { ...this.settings, server: this.settings.server ? { id: this.settings.server.id, name: this.settings.server.name, url: this.settings.server.url } : null }, offline: this.offline, warnings: this.warnings, collections: this.state._collections || [], reading: !!this.scanning, pics: this.pics || null }; }
@@ -344,7 +347,7 @@ class Library {
       units: g.installers.map(u => ({ name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, parts: u.files.length, incomplete: u.incomplete, missing: u.missing, installed: this.unitInstalled(g, u) })),
       others: (g.others || []).map(u => ({ name: u.name, os: u.os, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, size: u.size, incomplete: u.incomplete })),
       guide: guides.row(key), hints: walk.hints(g).map(e => e.name), wiki: (guides.lookup().get(key) || {}).zim || null, version: i ? i.version : null, backupVersion: (g.installers.find(u => u.kind === 'base') || {}).version || null, language: i ? i.language : null, manual: !!(i && i.manual),
-      noNet: !!s.noNet, saveDirs: s.saveDirs || [], customArt: s.art || {}, verify: s.verify || null, dos: m.dos, copyright: m.copyright || '',
+      addons: g.addons || null, noNet: !!s.noNet, saveDirs: s.saveDirs || [], customArt: s.art || {}, verify: s.verify || null, dos: m.dos, copyright: m.copyright || '',
     };
   }
   folderFor(g) { return safeName(g.title); }

@@ -13,7 +13,7 @@ if (!app.requestSingleInstanceLock()) { settled(app.getPath('userData')); app.qu
 
 function boot() {
   app.setAppUserModelId('app.undergog.server');
-  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), linuxget = require('./linuxget');
+  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), linuxget = require('./linuxget'), free = require('./free');
   const { Library } = require('./library'), { Jobs } = require('./jobs'), { Server, makeCode } = require('./server'), lan = require('./net'), { Updates, PAGE, HOME } = require('./updates'); let upd = null;
   const linux = require('./linux'), headless = app.commandLine.getSwitchValue('ozone-platform') === 'headless';
   const data = app.getPath('userData'), icon = path.join(__dirname, '..', 'assets', U.isWin ? 'server.ico' : 'server.png');
@@ -46,7 +46,7 @@ function boot() {
     const v = lib.view(), real = v.games.filter(g => g.backedUp), root = lib.settings.roots[0] || null;
     return {
       name: cfg.name, code: cfg.code, address: srv && srv.port ? `${lan.myAddress()}${srv.port === lan.PORT ? '' : ':' + srv.port}` : null, web: srv && srv.port ? lan.addresses().map(ip => `http://${ip}:${srv.port}`) : [], host: os.hostname(), problem, root, offline: lib.offline.length > 0, warnings: lib.warnings,
-      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, guides: guides.status(lib.games), wikis: wikis.view(), keep: keep.view(), jobs: jobs.view(), bat: lib.bat || null, lin: linuxGames(),
+      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, guides: guides.status(lib.games), wikis: wikis.view(), free: free.view(), keep: keep.view(), jobs: jobs.view(), bat: lib.bat || null, lin: linuxGames(),
       devices: cfg.devices.map(({ id, name, at, seen }) => ({ id, name, at, seen })), active: srv ? srv.downloads() : [], startWithWindows: cfg.startWithWindows, linux: !U.isWin, version: app.getVersion(), update: upd ? upd.view() : null,
     };
   };
@@ -57,7 +57,7 @@ function boot() {
     if (busy && block === null) block = powerSaveBlocker.start('prevent-app-suspension'); else if (!busy && block !== null) { powerSaveBlocker.stop(block); block = null; }
     push();
   }
-  async function findBat() { const r = lib.settings.roots[0]; lib.bat = null; if (r) { const l = (await fsp.readdir(r).catch(() => [])).filter(f => (U.isWin ? /\.(bat|cmd)$/i : /\.sh$/i).test(f)); if (l.length === 1) lib.bat = path.join(r, l[0]); } push(); }
+  async function findBat() { const r = lib.settings.roots[0]; free.look(r).catch(() => {}); lib.bat = null; if (r) { const l = (await fsp.readdir(r).catch(() => [])).filter(f => (U.isWin ? /\.(bat|cmd)$/i : /\.sh$/i).test(f)); if (l.length === 1) lib.bat = path.join(r, l[0]); } push(); }
 
   // Games GOG also sells for Linux, and how many of those Linux versions the backup already holds.
   const linuxMissing = () => lib.games.filter(g => g.backedUp && !g.own && /^\d+$/.test(String(g.id)) && ((meta.peek(g.key) || {}).os || []).includes('linux') && !(g.others || []).some(u => u.os === 'linux')).map(g => ({ id: g.id, title: g.title, size: meta.peek(g.key).lin || 0 }));
@@ -106,6 +106,8 @@ function boot() {
     rename: async n => { n = String(n).trim().slice(0, 40); if (n) { cfg.name = n; await save(); push(); } },
     autostart: async on => { cfg.startWithWindows = !!on; await save(); await atLogin(cfg.startWithWindows); push(); },
     savePictures: () => { lib.keepOffline(); },
+    // ---- free games: fetched from their makers and kept beside the GOG backup ----
+    freeGet: n => free.start(n, lib.settings.roots[0], toast), freeStop: n => free.stop(n), freeCheck: () => free.check(lib.settings.roots[0], toast, true),
     wikiAll: async () => { for (const [k, v] of Object.entries(wikis.view())) if (!v.ready) await wikis.start(k, toast); },
     // ---- the folder for reinstalling without internet ----
     ...keep.api({ again, open: d => shell.openPath(d), pick: async title => { const r = await dialog.showOpenDialog(w, { title, properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; } }),
@@ -137,6 +139,7 @@ function boot() {
     let wasBusy = false; await guides.init(data, (u, o) => net.fetch(u, o), () => { const b = guides.status([]).busy; if (wasBusy && !b && srv) srv.bump(); wasBusy = b; push(); });
     await keep.init({ data, who: 'server', pc: os.hostname(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: process.env.UC_UPDATES || HOME, tell: push });
     await wikis.init(data, (u, o) => net.fetch(u, o), push); setTimeout(wikis.resume, 15000); setInterval(wikis.resume, 10 * 60000);
+    await free.init(data, (u, o) => net.fetch(u, { cache: 'no-store', ...o }), push, async () => { await (lib.scanning || 0); await lib.scan({ quiet: true }); });
     lib.headless = true; await lib.open();
     if (!lib.settings.roots.length) { const g = await guess(); if (g) await lib.setSettings({ roots: [g] }); }
     jobs = new Jobs(lib, path.join(data, 'jobs.json'), push, { runSetups: async () => [], done: () => toast('Finished checking the backup.'), failed: j => toast(j.error, 'bad') }); await jobs.load();
@@ -151,9 +154,11 @@ function boot() {
     if (keep.wanted()) await keep.find([keep.beside(lib.settings.roots[0])]); setTimeout(() => tidy().catch(() => {}), Number(process.env.UC_TIDY) || 3 * 60000); setInterval(() => tidy().catch(() => {}), 30 * 60000);
     const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
     await findBat(); watch(); await folderArg(process.argv); if (lib.settings.roots.length) lib.scan();
+    // Free games: a download that was cut off goes on, and once a day each one is checked for a newer version.
+    const freeTick = () => { const r = lib.settings.roots[0]; free.resume(toast); if (r) free.check(r, toast).catch(() => {}); }; free.look(lib.settings.roots[0]).catch(() => {}); setTimeout(freeTick, Number(process.env.UC_FREE_TICK) || 25000); setInterval(freeTick, 10 * 60000);
     setInterval(() => { if (srv.active.size) push(); }, 1000);
     setInterval(() => { if (guides.status([]).busy) srv.bump(); }, 10 * 60000);       // let the other computers pick up finished guides along the way
     setInterval(() => { if (lib.settings.roots.length && Date.now() - (lib.lastScan || 0) > 10 * 60000) lib.scan({ quiet: true }); }, 60000);
-    if (process.env.UC_TEST) global.__uc = { lib, srv, cfg, api, wikis, keep, guides: () => guides };
+    if (process.env.UC_TEST) global.__uc = { lib, srv, cfg, api, wikis, keep, free, guides: () => guides };
   });
 }

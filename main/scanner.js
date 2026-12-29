@@ -140,6 +140,51 @@ async function scanGameDir(root, dir, folder, meta) {
   };
 }
 
+// Games that didn't come from GOG. Each has a folder of its own in "Other games", beside the GOG ones, with a "!game.json" that says what it is
+// and which zip files hold it. The backup tool never looks in there, so it can't tidy them away.
+const OTHER = 'Other games';
+const plainName = n => typeof n === 'string' && /^[^\\/:*?"<>|\x00-\x1f]{1,200}$/.test(n) && !n.startsWith('!') && !/^\.+$/.test(n);
+async function scanOther(root, dir, folder) {
+  const jf = path.join(dir, '!game.json'), st = await fsp.stat(jf).catch(() => null); if (!st) return null;
+  let i; try { i = JSON.parse((await fsp.readFile(jf, 'utf8')).replace(/^\uFEFF/, '')); } catch { return null; }
+  if (!i || i.undergog !== 1 || typeof i.title !== 'string' || !i.title.trim() || !Array.isArray(i.packages)) return null;
+  const { files: names } = await listFiles(dir), used = new Set(), units = [];
+  for (const p of i.packages) {
+    if (!p || !plainName(p.file) || !/\.zip$/i.test(p.file) || used.has(lower(p.file))) continue; used.add(lower(p.file));
+    const s = await fsp.stat(path.join(dir, p.file)).catch(() => null), size = s ? s.size : 0;
+    units.push({
+      name: p.file, desc: String(p.name || pretty(p.file)).slice(0, 120), version: p.version ? String(p.version).slice(0, 40) : null, lang: '', kind: p.kind === 'dlc' ? 'dlc' : 'base', pack: 'zip',
+      into: typeof p.into === 'string' ? p.into.slice(0, 200) : '', anchor: typeof p.anchor === 'string' ? p.anchor.slice(0, 200) : '', start: typeof p.start === 'string' ? p.start.slice(0, 200) : null, ...(p.os === 'linux' ? { os: 'linux' } : {}),
+      files: [{ rel: p.file, name: p.file, size, md5: /^[0-9a-f]{32}$/i.test(p.md5 || '') ? p.md5.toLowerCase() : null, want: Number(p.size) || null }], size, mtime: s ? s.mtimeMs : 0,
+      missing: s ? [] : [p.file], incomplete: !s || !!(Number(p.size) && Number(p.size) !== size),
+    });
+  }
+  if (!units.length) return null;
+  for (const os of [undefined, 'linux']) { const l = units.filter(u => u.os === os); if (l.length && !l.some(u => u.kind === 'base')) l[0].kind = 'base'; }
+  const extras = [];
+  for (const n of names) {
+    if (n.startsWith('!') || used.has(lower(n)) || SKIP_EXT.has(path.extname(lower(n))) || (i.free && /\.zip$/i.test(n))) continue;      // a zip UnderGOG is still fetching isn't an extra
+    const s = await fsp.stat(path.join(dir, n)).catch(() => null); if (s) extras.push({ name: n, rel: n, title: pretty(n), size: s.size, md5: null, want: null, type: extraType(n, '', ''), mtime: s.mtimeMs });
+  }
+  const list = a => (Array.isArray(a) ? a.filter(x => typeof x === 'string').map(x => x.slice(0, 80)).slice(0, 30) : []), text = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
+  const L = i.links && typeof i.links === 'object' ? i.links : {}, web = u => (typeof u === 'string' && /^https:\/\/[\w.-]+(\/[^\s"<>]*)?$/.test(u) ? u : null);
+  const win = units.filter(u => !u.os), added = Math.max(0, ...units.map(u => u.mtime), ...extras.map(e => e.mtime)); [...units, ...extras].forEach(x => delete x.mtime);
+  return {
+    key: plainName(i.key) ? i.key : folder, id: null, other: true, free: plainName(i.free) ? i.free : null, title: i.title.trim().slice(0, 120), slug: folder, root, dir, genre: list(i.genres)[0] || '', store: null, forum: null,
+    release: null, image: null, bg: null, rating: 0, changelog: text(i.changelog, 200000), changelogText: '', serials: {}, dlcTitles: [], addons: text(i.addons, 60) || null, saves: list(i.saves),
+    installers: win, others: units.filter(u => u.os), extras, localBg: null, size: win.reduce((a, u) => a + u.size, 0) + extras.reduce((a, e) => a + e.size, 0), added, backedUp: true, stamp: `${st.mtimeMs}|${st.size}`,
+    info: {
+      summary: text(i.summary, 600), description: text(i.description, 200000), genres: list(i.genres), tags: list(i.tags), features: list(i.features), developers: list(i.developers), publishers: list(i.publishers), release: text(i.release, 40) || null,
+      copyright: text(i.copyright, 600), links: { store: web(L.store), forum: web(L.forum), support: web(L.support) }, requirements: Array.isArray(i.requirements) ? i.requirements.filter(r => Array.isArray(r) && r.length === 2).map(r => [String(r[0]).slice(0, 60), String(r[1]).slice(0, 300)]).slice(0, 12) : [],
+      art: Object.fromEntries(['cover', 'hero', 'logo', 'icon', 'wide'].map(k => [k, i.art && plainName(i.art[k]) ? i.art[k] : null]).filter(x => x[1])), screens: list(i.screens).filter(plainName),
+    },
+  };
+}
+async function scanOthers(root) {
+  const base = path.join(root, OTHER); let subs; try { subs = (await listFiles(base)).subs; } catch { return []; }
+  return (await pool(subs.filter(s => !s.startsWith('!') && !s.startsWith('.')), 4, f => scanOther(root, path.join(base, f), f).catch(() => null))).filter(Boolean);
+}
+
 async function findManifest(root) {
   const here = [root, path.join(root, 'Tool'), path.dirname(root)];
   try { for (const s of (await listFiles(root)).subs) if (!s.startsWith('!') && !/^games$/i.test(s)) here.push(path.join(root, s)); } catch {}
@@ -172,7 +217,7 @@ async function scanRoot(root, cacheDir, onProgress) {
     }
   }
   const byFolder = new Map(manifest.map(g => [lower(g.folder), g]));
-  const folders = (base === root ? top : await listFiles(base)).subs.filter(s => !s.startsWith('!') && !s.startsWith('.') && !/^(tool|tools|\$recycle\.bin|system volume information)$/i.test(s));
+  const folders = (base === root ? top : await listFiles(base)).subs.filter(s => !s.startsWith('!') && !s.startsWith('.') && !/^(tool|tools|other games|\$recycle\.bin|system volume information)$/i.test(s));
   let done = 0;
   const games = (await pool(folders, 10, async f => {
     let g = null;
@@ -186,7 +231,8 @@ async function scanRoot(root, cacheDir, onProgress) {
     if (have.has(lower(m.folder))) continue;
     games.push({ key: m.folder, id: m.id, title: m.title, slug: m.slug, root, dir: null, genre: m.genre, store: m.store, forum: m.forum, release: m.release, image: m.image, bg: m.bg, rating: m.rating, changelog: m.changelog, changelogText: '', serials: m.serials, dlcTitles: m.dlcTitles, installers: [], extras: [], localBg: null, size: 0, added: 0, backedUp: false });
   }
+  games.push(...await scanOthers(root));
   return { games, warnings, hasManifest: !!mf };
 }
 
-module.exports = { scanRoot, pretty, extraType };
+module.exports = { scanRoot, pretty, extraType, OTHER };

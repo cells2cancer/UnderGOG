@@ -129,3 +129,7 @@ xcom_2 | f:xcom | cat | Guides (XCOM 2) | Class guides
 northgard | f:northgard | pages | Rig's Saga | The story campaign
 terraria | g:terraria | pages | Guide:Getting started; Guide:Walkthrough; Guide:Walkthrough/Hardmode; Guide:Game progression | From the first night to the last boss
 dont_starve | g:dontstarve | pages | Guides/Getting Started Guide; Guides/Surviving the first month; Guides/Adventure Mode Guide | Getting through it
+
+# ---- Free games ----
+# Luanti is a sandbox to build in, with nothing to walk through.
+luanti | -

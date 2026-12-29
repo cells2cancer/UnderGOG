@@ -9,6 +9,7 @@ const inno = require('./inno');
 const hashdb = require('./hashdb');
 const linux = require('./linux');
 const win = require('./win');
+const pack = require('./pack');
 
 const INNO_EXIT = {
   1: 'The installer could not start.', 2: 'The installer was cancelled.', 3: 'The installer hit a problem before it could begin.', 4: 'The installer ran into an error while copying files.',
@@ -106,8 +107,9 @@ class Jobs {
     const { lib } = this, g = lib.get(j.key);
     const units = j.units.map(n => lib.unit(g, n));
     const bad = units.find(u => u.incomplete);
-    if (bad) throw new Error(`The backup of “${bad.desc}” is missing part of its files. Run your GOG backup again, then retry.`);
+    if (bad) throw new Error(g.other ? `“${bad.desc}” is missing part of its files in the backup. In Settings, under Free games, press “Check for a new version”, then retry.` : `The backup of “${bad.desc}” is missing part of its files. Run your GOG backup again, then retry.`);
     if (this.lib.running.has(j.key)) throw new Error('Close the game first, then press Retry.');
+    const zip = units.some(u => u.pack); if (zip && !units.every(u => u.pack)) throw new Error('Those can’t be installed together.');
     const libRoot = j.lib;
     j.stage = path.join(libRoot, '.undergog-temp', j.key.replace(/[^\w.-]+/g, '_'));
     await fsp.mkdir(j.stage, { recursive: true }).catch(e => { throw Object.assign(new Error(`Can't create a folder in ${libRoot}. Pick a different install location in Settings. (${e.code})`), {}); });
@@ -128,6 +130,7 @@ class Jobs {
 
     // Installing
     j.phase = 'install'; j.total = expect; j.done = 0; j.speed = 0; this.push(true);
+    if (zip) await this.unzip(j, g, units); else {
     const before = (await freeSpace(libRoot)).free;
     const meter = setInterval(async () => { const n = (await freeSpace(libRoot)).free; if (before != null && n != null) { j.done = Math.max(j.done, Math.min(expect * 0.98, before - n)); this.push(); } }, 1500);
     try {
@@ -148,6 +151,7 @@ class Jobs {
         throw e;
       }
     } finally { clearInterval(meter); j.note = null; }
+    }
     j.phase = 'finish'; j.done = expect; this.push(true);
     if (j.native) {
       const exe = path.join(j.dir, 'start.sh'); if (!(await exists(exe))) throw new Error('The installer finished but the game did not show up. Use Only download, and run the installer yourself.');
@@ -168,6 +172,17 @@ class Jobs {
     await this.cleanup(j);
     lib.push(); lib.measure(); if (this.hooks.installed) await this.hooks.installed(j).catch(() => {});
     return { path: inst ? inst.path : j.dir };
+  }
+  // A game that is a plain zip is unpacked into its folder. Nothing in it is run, and nothing outside the folder is touched.
+  async unzip(j, g, units) {
+    const s = this.lib.st(j.key), was = s.portable; await fsp.mkdir(j.dir, { recursive: true });
+    for (const u of units) { const l = await pack.extract(path.join(j.stage, u.files[0].name), u, j.dir, n => { j.done += n; this.push(); }); await pack.settle(j.dir, u.desc, l); }
+    const base = units.find(u => u.start), exe = base ? await find(j.dir, base.start.split(/[\\/]+/).filter(x => x && x !== '..').join(path.sep)) : was && was.exe;
+    if (!exe || !inside(j.dir, exe) || !(await exists(exe))) throw new Error('The files were unpacked, but the program that starts the game isn’t among them.');
+    if (!isWin && !/\.(exe|bat|cmd|com)$/i.test(exe)) await fsp.chmod(exe, 0o755).catch(() => {});
+    s.portable = { path: j.dir, exe, version: base ? base.version : was && was.version, there: true };
+    // The game keeps its worlds or saves inside its own folder, so that is where the save backups look.
+    if ((g.saves || []).length) s.saveDirs = [...(s.saveDirs || []).filter(d => !d.auto), ...g.saves.map(d => ({ dir: path.join(j.dir, ...d.split(/[\\/]+/).filter(x => x && x !== '..')), auto: true }))];
   }
   // Did this installer do everything, whatever it said at the end? Windows knows the game, its uninstaller was written just now, and every file on GOG's list is there.
   async finished(j, u, from) {
@@ -289,6 +304,15 @@ class Jobs {
     if (inst.native) {
       const s = this.lib.st(j.key), inIt = (s.saveDirs || []).map(d => d.dir).filter(d => inside(inst.path, d)); if (inIt.length) await require('./saves').backup(this.lib.settings.saveStore, g.title, inIt, 'before uninstalling');
       await fsp.rm(inst.path, { recursive: true, force: true }); await linux.dropEntries(inst.path); for (const k of ['linux', 'installedFrom', 'absent', 'verify']) delete s[k]; delete this.lib.sizes[j.key]; await this.lib.saveState(); await this.lib.refreshInstalled(); return { left: 0, path: inst.path };
+    }
+    if (inst.portable) {
+      // Only the files the zips brought are removed. Worlds, saves and settings the game made itself stay in its folder.
+      const s = this.lib.st(j.key), more = []; if (!(await pack.files(inst.path)).length) for (const { list } of await this.expected(g, inst).catch(() => [])) more.push(...list.map(f => f.p));
+      await pack.remove(inst.path, more);
+      for (const k of ['portable', 'installedFrom', 'absent', 'verify']) delete s[k]; delete this.lib.sizes[j.key]; await this.lib.saveState(); await this.lib.refreshInstalled();
+      const left = []; for await (const f of require('./util').walk(inst.path)) { left.push(f); if (left.length > 500) break; }
+      if (!left.length) await fsp.rm(inst.path, { recursive: true, force: true }).catch(() => {});
+      return { left: left.length, path: inst.path };
     }
     const ids = new Set(g.installers.filter(u => u.kind === 'dlc').map(u => inno.cachedId(u)));
     const dlc = this.lib.reg.filter(r => r.id !== inst.id && (r.dependsOn === inst.id || ids.has(r.id)) && r.path.toLowerCase() === inst.path.toLowerCase());

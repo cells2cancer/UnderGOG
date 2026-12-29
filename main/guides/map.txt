@@ -56,6 +56,7 @@ hiveswap_friendsim | Hiveswap | Hiveswap Friendsim
 icewind_dale_enhanced_edition | Icewind Dale: Enhanced Edition | Icewind Dale: Enhanced Edition
 industria |  | Industria
 lego_the_hobbit | Lego The Hobbit | Lego The Hobbit | LEGO The Hobbit
+luanti | Luanti |
 lure_of_the_temptress | Lure of the Temptress | Lure of the Temptress
 medieval_dynasty | Medieval Dynasty | Medieval Dynasty
 meganoid |  | Meganoid

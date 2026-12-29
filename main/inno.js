@@ -13,6 +13,7 @@ async function loadIds() { return ids || (ids = await readJson(path.join(cacheDi
 
 // The GOG id the installer registers in Windows. That is how "is it installed?" is matched exactly.
 async function gameId(u, file) {
+  if (u.pack) return null;
   const c = await loadIds(), t = tag(u);
   if (t in c) return c[t];
   try { await fsp.access(file); } catch { return null; }
@@ -29,7 +30,7 @@ const cachedId = u => (ids ? ids[tag(u)] || null : null);
 const fileFor = u => path.join(cacheDir, 'contents', tag(u).replace(/[^\w.()-]+/g, '_') + '.json');
 
 // GOG's newest installers pack the game in a way innoextract can't list: only an icon or two shows up. Such a list says nothing about the game.
-const real = (u, c) => !!(c && c.files && c.files.length && c.size > u.size * 0.3), blank = new Set();
+const real = (u, c) => !!(c && c.files && c.files.length && (u.pack || c.size > u.size * 0.3)), blank = new Set();
 
 // Full list of files the installer puts in the game folder, with GOG's own checksums.
 async function contents(u, file) {
@@ -37,6 +38,8 @@ async function contents(u, file) {
   const c = await readJson(cf, null);
   if (real(u, c)) return c;
   if (!file || blank.has(tag(u))) return null;
+  // A game that is a plain zip: the zip's own list of files does the same job.
+  if (u.pack) { const out = await require('./pack').list(file, u).catch(() => null); if (!real(u, out)) return null; await writeJson(cf, out).catch(() => {}); return out; }
   const r = await run(exe, ['-l', '-s', '--list-sizes', '--list-checksums', '--color=0', '--progress=0', '--no-warn-unused', file], { timeout: 180000 });
   const files = [];
   for (const line of r.stdout.split(/\r?\n/)) {

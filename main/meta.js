@@ -84,7 +84,24 @@ async function load(key) {
 }
 const peek = key => mem.get(key) || null;
 // Details are looked at again every week so new versions on GOG get noticed. Artwork already saved is kept.
-const fresh = m => !!(m && m.v === 2 && m.complete && m.os && m.lin != null && Date.now() - m.at < 7 * 864e5);
+// A game that isn't from GOG is looked at again only when its own description file has changed.
+const fresh = (m, g) => (g && g.other ? !!(m && m.v === 2 && (!g.dir || m.stamp === g.stamp)) : !!(m && m.v === 2 && m.complete && m.os && m.lin != null && Date.now() - m.at < 7 * 864e5));
+
+// Games that aren't from GOG bring their own details and pictures, in their folder in the backup. Nothing is asked from the internet.
+async function fromFolder(game) {
+  const key = game.key, old = await load(key), i = game.info; if (!game.dir || !i) return old;
+  const d = slot(key), src = path.join(game.dir, '!art'); await fsp.mkdir(d, { recursive: true });
+  const put = async (from, to) => { try { await fsp.copyFile(path.join(src, from), path.join(d, to)); return to; } catch { return null; } };
+  const art = {}; for (const [k, f] of Object.entries(i.art || {})) { const n = await put(f, k + path.extname(f).toLowerCase()); if (n) art[k] = n; }
+  const screens = []; for (const f of i.screens || []) { const u = `undergog:${key}/${f}`; if (await put(f, picName(u))) screens.push({ t: u, f: u }); }
+  const os = ['windows', 'linux'].filter(o => (o === 'windows' ? game.installers.length : (game.others || []).some(u => u.os === o)));
+  const m = {
+    v: 2, id: null, at: Date.now(), stamp: game.stamp, complete: true, art, summary: i.summary, description: i.description, changelog: game.changelog || '', features: i.features, tags: i.tags, genres: i.genres, developers: i.developers, publishers: i.publishers,
+    release: i.release, series: null, steam: [], score: null, sizeMB: null, dos: false, copyright: i.copyright, os, osAsked: true, lin: 0, linAsked: true, requirements: i.requirements.length ? [{ type: 'minimum', rows: i.requirements }] : [], links: i.links, screens, videos: [], latest: [], goodies: [],
+  };
+  mem.set(key, m); await writeJson(path.join(d, 'meta.json'), m);
+  return m;
+}
 
 async function findId(title) {
   const j = await getJson('https://catalog.gog.com/v1/catalog?limit=10&locale=en-US&countryCode=US&currencyCode=USD&productType=in:game,pack&query=like:' + encodeURIComponent(title));
@@ -95,6 +112,7 @@ async function findId(title) {
 const names = a => (Array.isArray(a) ? a : a ? [a] : []).map(x => (typeof x === 'string' ? x : x.name && typeof x.name === 'object' ? x.name['en-US'] || x.name['*'] : x.name)).filter(Boolean);
 
 async function fetchMeta(game, { force = false, altId = null } = {}) {
+  if (game.other) return fromFolder(game);
   const key = game.key;
   const old = await load(key);
   if (old && !force && fresh(old)) return old;

@@ -268,7 +268,7 @@ export function GamePage({ k }) {
       <button class="sq" title="More" aria-label="More" onClick=${e => { const r = e.currentTarget.getBoundingClientRect(); gameMenu({ preventDefault() {}, stopPropagation() {}, clientX: r.right - 220, clientY: r.bottom + 4 }, g); }}><${Icon} n="more" /></button></div>
     ${j && j.state === 'error' && html`<div class="note bad"><${Icon} n="warn" /><span>${j.error}</span><button class="btn" onClick=${() => go('downloads')}>Show in Downloads</button></div>`}
     ${j && j.state === 'active' && j.phase === 'copy' && html`<div class="note"><span>${size(j.done)} of ${size(j.total)} at ${size(j.speed)}/s${eta(j) ? `, ${eta(j)}` : ''}</span></div>`}
-    ${g.incomplete && html`<div class="note warn"><${Icon} n="warn" /><span>Part of this game's backup is missing or only half downloaded. Run your GOG backup again to fix it.</span></div>`}
+    ${g.incomplete && html`<div class="note warn"><${Icon} n="warn" /><span>${g.other ? 'Part of this game’s files is missing from the backup. In Settings, under Free games, press “Check for a new version” to fetch them again.' : "Part of this game's backup is missing or only half downloaded. Run your GOG backup again to fix it."}</span></div>`}
     ${ok && ok.verify && ok.installed && (ok.verify.missing.length + ok.verify.changed.length > 0) && html`<div class="note warn"><${Icon} n="shield" /><span>The last check found ${plural(ok.verify.missing.length + ok.verify.changed.length, 'damaged or missing file')}.</span><button class="btn" onClick=${() => props(k, 'files')}>See files</button><button class="btn primary" onClick=${() => call('repair', k)}>Repair</button></div>`}
     ${g.newer && html`<div class="note"><${Icon} n="refresh" /><span>GOG has version ${g.newer}. Your backup has ${ok ? ok.backupVersion : 'an older one'}. Run your GOG backup to fetch it.</span></div>`}
     ${ok && html`<div class="cols ${beside ? 'beside' : ''}" ref=${cols}>
@@ -287,10 +287,10 @@ export function GamePage({ k }) {
       <${Review} d=${ok} g=${g} />
       <${Captures} g=${g} />
       <div class="band">
-      ${dlc.length > 0 && html`<section><h3>DLC</h3><ul class="dlc">${dlc.map(u => html`<li class=${u.installed ? 'on' : ''}><${Icon} n=${u.installed ? 'check' : 'box'} s=${14} /><span>${u.desc}</span><small>${u.installed ? 'Installed' : size(u.size)}</small></li>`)}</ul>${g.installed && g.backedUp && dlc.some(u => !u.installed) && html`<button class="btn" disabled=${g.offline} onClick=${() => set({ modal: { type: 'install', key: k, dlc: true } })}>Add DLC…</button>`}</section>`}
+      ${dlc.length > 0 && html`<section><h3>${ok.addons || 'DLC'}</h3><ul class="dlc">${dlc.map(u => html`<li class=${u.installed ? 'on' : ''}><${Icon} n=${u.installed ? 'check' : 'box'} s=${14} /><span>${u.desc}</span><small>${u.installed ? 'Installed' : size(u.size)}</small></li>`)}</ul>${g.installed && g.backedUp && dlc.some(u => !u.installed) && html`<button class="btn" disabled=${g.offline} onClick=${() => set({ modal: { type: 'install', key: k, dlc: true } })}>${g.other ? 'Add more…' : 'Add DLC…'}</button>`}</section>`}
       ${serials.length > 0 && html`<section><h3>Serial keys</h3>${serials.map(([n, v]) => html`<${Serial} n=${serials.length > 1 ? n : null} v=${v} />`)}</section>`}
       ${ok.requirements.some(r => r.rows.some(x => String(x[1] || "").trim())) && html`<section><h3>System requirements</h3><dl class="facts">${ok.requirements[0].rows.filter(r => String(r[1] || "").trim()).map(([a, b]) => html`<div><dt>${a.replace(/:$/, '')}</dt><dd>${b}</dd></div>`)}</dl></section>`}
-      <section class="links">${[['store', 'Store page'], ['forum', 'Forum'], ['support', 'Support']].filter(([a]) => ok.links[a]).map(([a, b]) => html`<button class="link" onClick=${() => call('openUrl', ok.links[a])}>${b}</button>`)}</section>
+      <section class="links">${[['store', g.other ? 'Website' : 'Store page'], ['forum', 'Forum'], ['support', g.other ? 'Help pages' : 'Support']].filter(([a]) => ok.links[a]).map(([a, b]) => html`<button class="link" onClick=${() => call('openUrl', ok.links[a])}>${b}</button>`)}</section>
       </div></div>
     ${ok.seriesList.length > 0 && html`<div class="col-all">${ok.seriesList.map(x => html`<${Series} key=${'s' + k + x.name} s=${x} k=${k} />`)}</div>`}</div>`}
   </div>`;

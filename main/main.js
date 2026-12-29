@@ -33,7 +33,7 @@ function boot() {
   const { Jobs } = require('./jobs');
   const walkBooks = require('./walk'), guideIndex = require('./guideindex'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), launcher = require('./launcher'), saves = require('./saves'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), nonet = require('./nonet'), win = require('./win'), net2 = require('./remote'), keyTools = require('./keys'), shots = require('./shots'), { Updates } = require('./updates');
   let upd = null;
-  const gameKeys = new keyTools.Keys(globalShortcut);
+  const gameKeys = new keyTools.Keys(globalShortcut), free = require('./free');
 
   let win1 = null, tray = null, lib, jobs, quitting = false;
   const data = app.getPath('userData');
@@ -366,6 +366,23 @@ function boot() {
     },
     // ---- the folder for reinstalling without internet ----
     ...keep.api({ open: d => shell.openPath(d), pick: title => api.pickFolder(title), again: () => { quitting = true; app.relaunch(); app.quit(); } }),
+    // ---- free games: with a server they are fetched and kept there. Without one, beside the backup folder this computer reads ----
+    free: async () => {
+      if (lib.settings.mode !== 'server') { const root = lib.settings.mode === 'folder' ? lib.settings.roots[0] : null; if (root && !free.busy() && Date.now() - (free.seen || 0) > 15000) { free.seen = Date.now(); await free.look(root).catch(() => {}); } return { at: 'here', can: !!root, list: free.view() }; }
+      if (!lib.remote || lib.offline.includes('server')) return { at: 'server', off: true, list: free.view() };
+      try {
+        const list = await lib.remote.json('/ug/free', {}, 8000);
+        // The moment the server has one, it belongs in the library here too.
+        if (Object.entries(list).some(([id, f]) => f.added && !f.busy && !lib.games.some(g => g.free === id)) && !lib.scanning && Date.now() - (lib.lastScan || 0) > 4000) lib.scan({ quiet: true });
+        return { at: 'server', list };
+      } catch (e) { return e.status === 404 ? { at: 'server', old: true, list: free.view() } : { at: 'server', off: true, list: free.view() }; }
+    },
+    freeGet: (id, what = 'get') => {
+      if (!['get', 'stop', 'check'].includes(what)) return;
+      if (lib.settings.mode !== 'server') return what === 'stop' ? free.stop(id) : what === 'check' ? free.check(lib.settings.roots[0], toast, true) : free.start(id, lib.settings.mode === 'folder' ? lib.settings.roots[0] : null, toast);
+      if (!lib.remote) throw new Error('Can’t reach the server right now. Check that UnderGOG Server is running.');
+      return lib.remote.post('/ug/free-' + what, { n: id }).catch(e => { throw e.status === 405 || e.status === 404 ? new Error('Update UnderGOG Server first. Then it can add free games.') : e.status ? e : new Error('Can’t reach the server right now. Check that UnderGOG Server is running.'); });
+    },
     // ---- whole wikis for offline reading ----
     wikiOpen: async name => {
       if (lib.settings.mode === 'server') await askWikis(); if (!onServer(name)) await wikis._.reader(name);
@@ -424,10 +441,10 @@ function boot() {
       const langs = [...new Set(src.map(u => u.lang).filter(Boolean))];
       const units = await Promise.all(src.map(async u => {
         const c = u.incomplete || u.os ? null : await lib.contents(g, u).catch(() => null);
-        return { name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, os: u.os || 'windows', size: u.size, isize: c ? c.size : null, incomplete: u.incomplete, installed: !u.os && lib.unitInstalled(g, u), rec: (lib.st(key).installedFrom || []).some(r => r.name === u.name) };
+        return { name: u.name, desc: u.desc, version: u.version, lang: u.lang, kind: u.kind, os: u.os || 'windows', size: u.size, isize: c ? c.size : null, incomplete: u.incomplete, installed: (!u.os || !!u.pack) && lib.unitInstalled(g, u), rec: (lib.st(key).installedFrom || []).some(r => r.name === u.name) };
       }));
       const libs = await Promise.all(lib.settings.libraries.map(async d => ({ dir: d, ...(await U.freeSpace(d)) })));
-      return { units, libs, langs, lang: lib.settings.lang, folder: U.safeName(g.title), wine: U.isWin || !!linux.wine(), native: !!(inst && inst.native), onGog: !U.isWin && !src.some(u => u.os) && ((meta.peek(key) || {}).os || []).includes('linux'), offline: off, path: inst ? inst.path : null };
+      return { other: !!g.other, addons: g.addons || null, units, libs, langs, lang: lib.settings.lang, folder: U.safeName(g.title), wine: U.isWin || !!linux.wine(), native: !!(inst && inst.native), onGog: !U.isWin && !src.some(u => u.os) && ((meta.peek(key) || {}).os || []).includes('linux'), offline: off, path: inst ? inst.path : null };
     },
     install: async (key, o) => {
       const g = lib.get(key), inst = lib.installOf(g);
@@ -525,6 +542,7 @@ function boot() {
     { let t = null; await guides.init(data, (u, o) => net.fetch(u, o), () => { if (!t) t = setTimeout(() => { t = null; emit('guides', guides.status(lib.games)); }, 400); }, g => { const i = lib.installOf(g); return i ? i.path : null; }); }
     { let t = null; await keep.init({ data, who: 'app', pc: os.hostname(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: process.env.UC_UPDATES || require('./updates').HOME, tell: () => { if (!t) t = setTimeout(() => { t = null; emit('keep', keep.view()); }, 300); } }); }
     await wikis.init(data, (u, o) => net.fetch(u, o), () => tellWikis());
+    await free.init(data, (u, o) => net.fetch(u, { cache: 'no-store', ...o }), () => {}, async () => { await (lib.scanning || 0); await lib.scan({ quiet: true }); });
     await fsp.mkdir(path.join(data, 'extras'), { recursive: true });
     const env = process.env.UC_ROOT ? { roots: [process.env.UC_ROOT], mode: 'folder', libraries: [process.env.UC_LIB] } : {};
     await lib.open({ saveStore: path.join(app.getPath('documents'), 'UnderGOG Saves'), ...env });
@@ -555,7 +573,9 @@ function boot() {
     setTimeout(() => keep.tidy(wikis.busy()).catch(() => {}), Number(process.env.UC_TIDY) || 5 * 60000); setInterval(() => keep.tidy(wikis.busy()).catch(() => {}), 30 * 60000);
     setInterval(() => { if (lib.remote && !far && !farOld && !lib.offline.includes('server')) askWikis(); else tellWikis(); }, 3000); setTimeout(() => wikis.resume(fromServer), 15000); setInterval(() => wikis.resume(fromServer), 10 * 60000);
     setInterval(() => poll().catch(() => {}), Number(process.env.UC_POLL) || 30000);
+    // Free games kept beside this computer's own backup folder: a download that was cut off goes on, and once a day each one is checked for a newer version.
+    const freeTick = () => { if (lib.settings.mode !== 'folder') return; const r = lib.settings.roots[0]; free.resume(toast); if (r) free.check(r, toast).catch(() => {}); }; setTimeout(freeTick, Number(process.env.UC_FREE_TICK) || 25000); setInterval(freeTick, 10 * 60000);
     setInterval(() => { if ((lib.settings.mode === 'folder' || lib.settings.mine.length) && Date.now() - (lib.lastScan || 0) > 15 * 60000) lib.scan({ quiet: true }); }, 60000);
-    if (process.env.UC_TEST) global.__uc = { guides, wikis, keep, openGuide, lib, jobs, api, meta, gameKeys, capture };
+    if (process.env.UC_TEST) global.__uc = { guides, wikis, keep, free, openGuide, lib, jobs, api, meta, gameKeys, capture };
   });
 }

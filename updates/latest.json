@@ -1,8 +1,8 @@
 {
-  "version": "2.6.4",
-  "file": "undergog-2.6.4.asar",
-  "size": 5174041,
-  "sha256": "88504b62bf15c01e04f2703a06f5a24f2a22a9e6d2ae82f5f4af401bbd3db9a9",
+  "version": "2.7.0",
+  "file": "undergog-2.7.0.asar",
+  "size": 5425315,
+  "sha256": "2c372e10cd11d02a174b9c431c2a43fe3326695de35b9c4895ea0067b137aa9f",
   "needs": "2.1.0",
   "setups": [
     {
@@ -27,7 +27,8 @@
     }
   ],
   "notes": [
-    "A game with no walkthrough no longer shows a green Walkthrough button, and its guide has no Walkthrough part. Looking for one or adding your own is under the three dots on the purple guide bar",
-    "Every guide is rebuilt right away, so the Walkthrough shows only the step-by-step pages without waiting"
+    "New: Free games. Settings has a list of free games that aren’t on GOG. One click adds one to your library. UnderGOG fetches it from the people who make it and keeps it with your backup, so it installs with no internet",
+    "Luanti is the first: the free block-building game that used to be called Minetest. It comes with three games to play in it (Mineclonia, VoxeLibre and Minetest Game), its own guide with controls and commands, and your worlds stay when it updates or is uninstalled",
+    "Using UnderGOG Server? Update the server first, then the app. The server does the downloading"
   ]
 }

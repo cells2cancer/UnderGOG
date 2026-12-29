@@ -17,6 +17,7 @@ async function info(inst) {
 
 async function tasks(inst) {
   if (inst.native) return [{ name: 'Play', kind: 'game', primary: true, file: inst.exe, args: '', cwd: inst.path }];
+  if (inst.portable) return [{ name: 'Play', kind: 'game', primary: true, file: inst.exe, args: '', cwd: path.dirname(inst.exe) }];
   const out = [], seen = new Set();
   for (const j of await info(inst)) {
     for (const t of j.playTasks || []) {

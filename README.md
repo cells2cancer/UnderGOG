@@ -59,6 +59,12 @@ Open the server's address on a phone, tablet or another computer to look through
 
 <p align="center"><img src="docs/pictures/browser.webp" alt="The library in a browser, on a computer and on a phone"></p>
 
+## Free games too
+
+Some good games cost nothing and aren't on GOG. In **Settings**, under **Free games**, one click adds one to your library. UnderGOG fetches it from the people who make it, checks it against their own checksum, and keeps it beside your GOG backup, or on your server for everyone at home. From then on it installs, updates and plays like any other game, with no internet.
+
+The first one is [**Luanti**](https://www.luanti.org), the free block-building game that used to be called Minetest. It comes with three games to play in it (Mineclonia, VoxeLibre and Minetest Game), a guide with the controls and commands, and your worlds stay put when it updates or is uninstalled.
+
 ## And more
 
 <table>
@@ -73,6 +79,7 @@ Also: verify and repair, automatic save backups, screenshots with a key you choo
 - **Reinstalling without internet:** the server keeps a folder called `UnderGOG Offline Install` next to the backup, with both installers, every guide, picture and wiki, and the settings. A fresh install finds it and puts everything back.
 - Parts of the guides come from PCGamingWiki, Wikipedia and StrategyWiki. Walkthroughs also come from UESP, DoomWiki.org and game wikis on Fandom and wiki.gg. UnderGOG only copies from wikis that say their pages may be copied, fetches them on your own computer, credits them in every guide, and doesn't keep copies here. A few games have no such walkthrough. For those you can add your own: a text file or a web page you saved yourself. It's kept in the game's guide for your own use at home, and nothing in it can run.
 
+- Free games are downloaded on your own computer from their official places: Luanti from its releases on GitHub, its games from Luanti's ContentDB. None of them are kept here. Luanti's logo is by erle and its pictures come from the Luanti project, under the Creative Commons BY-SA licenses. The cover and page logo here are made from that logo and are shared under CC BY-SA 3.0 as well.
 - It reads a backup made with [gogrepoc](https://github.com/kalanyr/gogrepoc). You need your own GOG account and games. No games are included here.
 - It never uses GOG Galaxy, and there's no account to make.
 - The games in these pictures are invented.
@@ -88,7 +95,7 @@ npm run dist        # build both setup files
 
 | Folder | What it holds |
 | --- | --- |
-| `main/` | The engine. `boot.js` starts the newest version on the computer, then `main.js` or `server-main.js`. `guides/walk.txt` lists where each game's walkthrough comes from |
+| `main/` | The engine. `boot.js` starts the newest version on the computer, then `main.js` or `server-main.js`. `guides/walk.txt` lists where each game's walkthrough comes from. `free.js` is the list of free games and how each is fetched, `pack.js` installs a game that is a plain zip |
 | `renderer/` | The windows. `web/` is the browser version, `guide/` the built-in guide |
 | `downloads/` | The finished setup files |
 | `updates/` | What the Update button reads |
@@ -98,6 +105,8 @@ npm run dist        # build both setup files
 **Publishing an update:** raise `version` in `package.json`, run `node tools/make-update.js "What changed" "Another change"`, commit and push to `main`. Both programs look at `updates/latest.json` every few hours and show the Update button. If Electron or koffi changed, set `updateNeeds` in `package.json` to the new version and replace the files in `downloads/` as well.
 
 Settings, artwork and play time live in `%APPDATA%\UnderGOG`.
+
+**Games that aren't from GOG** live in `Other games` inside the backup folder, beside `Games` and `Tool`, one folder each. A `!game.json` in it names the game and the zip files that hold it (`packages`: `file`, `name`, `version`, `kind` base or dlc, `into`, `anchor`, `start`), and `!art` holds its pictures. `free.js` writes these for the games it fetches. `node test/free.js` and `node test/free-ui.js` test all of it against a pretend GitHub and ContentDB.
 </details>
 
 Not affiliated with GOG or Valve. Series lists come from Wikidata. Artwork and descriptions come from GOG's public pages.

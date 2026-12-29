@@ -1,5 +1,6 @@
 'use strict';
-// The part of UnderGOG Server that other computers talk to. Read-only: nothing here can change the backup.
+// The part of UnderGOG Server that other computers talk to. Read-only: nothing here can change the GOG backup.
+// The one thing a connected computer may ask for is a free game from UnderGOG's own short list, which the server then fetches and keeps beside it.
 const http = require('http');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -8,7 +9,7 @@ const crypto = require('crypto');
 const inno = require('./inno'), meta = require('./meta'), extras = require('./extras'), series = require('./series');
 const { atHome, bare, answer, PORT } = require('./net');
 const { inside } = require('./util');
-const web = require('./web'), guides = require('./guides'), wikis = require('./wikis'), walk = require('./walk');
+const web = require('./web'), guides = require('./guides'), wikis = require('./wikis'), walk = require('./walk'), free = require('./free');
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -16,7 +17,7 @@ const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
 class Server {
   // cfg: { id, name, port, code, devices: [{ id, name, hash, at, seen }] }
   constructor(lib, cfg, save, onChange) { Object.assign(this, { lib, cfg, save, onChange }); this.active = new Map(); this.tries = []; this._rev = ''; }
-  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length, guides: 1, wikis: 1 }; }
+  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length, guides: 1, wikis: 1, free: 1 }; }
 
   async start() {
     this.http = http.createServer((q, r) => this.handle(q, r).catch(e => { if (!r.headersSent) this.json(r, 500, { error: 'Something went wrong on the server.' }); else r.destroy(); if (process.env.UC_TEST) console.error(e); }));
@@ -32,10 +33,12 @@ class Server {
   // Clients ask for this often; it only changes when there is something new to fetch.
   bump() {
     clearTimeout(this._b); this._lib = null;
-    this._b = setTimeout(() => { this._lib = null; const g = this.games(); this._rev = sha(JSON.stringify([g, g.map(x => (meta.peek(x.key) || {}).at), (this.lib.pics || {}).have, guides.stamp(), series.stamp()])).slice(0, 16); }, 1500);
+    this._b = setTimeout(() => { this._lib = null; const g = this.games(true); this._rev = sha(JSON.stringify([g, g.map(x => (meta.peek(x.key) || {}).at), (this.lib.pics || {}).have, guides.stamp(), series.stamp()])).slice(0, 16); }, 1500);
   }
-  games() {
-    return this._lib || (this._lib = this.lib.games.filter(g => !g.regId).map(({ root, dir, localBg, ...g }) => ({ ...g, installers: g.installers.map(u => ({ ...u, gid: inno.cachedId(u) })) })));
+  // all: also the games that aren't from GOG. An UnderGOG from before 2.7 never asks for those, because it wouldn't know how to install one.
+  games(all) {
+    const l = this._lib || (this._lib = this.lib.games.filter(g => !g.regId).map(({ root, dir, localBg, info, ...g }) => ({ ...g, installers: g.installers.map(u => ({ ...u, gid: inno.cachedId(u) })) })));
+    return all ? l : l.filter(g => !g.other);
   }
 
   json(r, code, o) { const b = Buffer.from(JSON.stringify(o)); r.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' }); r.end(b); }
@@ -68,6 +71,11 @@ class Server {
       const d = q.method === 'POST' && q.headers.authorization ? this.device(q) : null, n = d && String((await this.body(q)).n || ''); if (!d || !Object.hasOwn(wikis.ALL, n)) return this.json(r, d ? 404 : 401, { error: 'Not allowed' });
       try { await (p.endsWith('get') ? wikis.start(n) : wikis.stop(n)); } catch (e) { return this.json(r, 409, { error: e.message }); } return this.json(r, 200, wikis.view());
     }
+    // A connected computer may ask for one of the free games UnderGOG knows to be fetched and kept here. Browsers can't.
+    if (p === '/ug/free-get' || p === '/ug/free-stop' || p === '/ug/free-check') {
+      const d = q.method === 'POST' && q.headers.authorization ? this.device(q) : null, n = d && String((await this.body(q)).n || ''); if (!d || !Object.hasOwn(free.ALL, n)) return this.json(r, d ? 404 : 401, { error: 'Not allowed' });
+      try { if (p.endsWith('stop')) await free.stop(n); else if (p.endsWith('check')) await free.check(this.lib.settings.roots[0], undefined, true); else await free.start(n, this.lib.settings.roots[0]); } catch (e) { return this.json(r, 409, { error: e.message }); } return this.json(r, 200, free.view());
+    }
     // A connected computer may add its owner's own walkthrough to a game's guide, or take it out again. Browsers can't.
     if (p === '/ug/walk-own' || p === '/ug/walk-own-del') {
       const d = q.method === 'POST' && q.headers.authorization ? this.device(q) : null, g = d && this.lib.games.find(x => x.key === a('k') && x.backedUp !== false); if (!d || !g) return this.json(r, d ? 404 : 401, { error: 'Not allowed' });
@@ -83,14 +91,15 @@ class Server {
     if (!d) return this.json(r, 401, { error: 'This computer is no longer connected. Connect again with the code.' });
     this.seen(d);
     if (p === '/ug/info') return this.json(r, 200, { ...this.hello(), rev: this._rev, reading: !!this.lib.scanning });
-    if (p === '/ug/library') return this.json(r, 200, { rev: this._rev, games: this.games() });
+    if (p === '/ug/library') return this.json(r, 200, { rev: this._rev, games: this.games(!!a('o')) });
+    if (p === '/ug/free') return this.json(r, 200, free.view());
     if (p === '/ug/wikis') return this.json(r, 200, wikis.view());
     if (p === '/ug/wiki-file') { const f = Object.hasOwn(wikis.ALL, a('n')) && wikis.file(a('n')); return f ? this.send(q, r, f) : this.json(r, 404, { error: 'That wiki isn’t on the server.' }); }
     if (p === '/ug/wiki') { const w = await wikis.page(a('p'), a('q')), b = Buffer.from(w.body); r.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-Type': w.type, 'X-Status': w.status, 'Content-Length': b.length }); return r.end(b); }
     if (p === '/ug/series') return this.json(r, 200, series.raw() || {});
     if (p === '/ug/assets') {
       const out = {};
-      for (const key of [...this.games().map(g => g.key), '_series']) {
+      for (const key of [...this.games(true).map(g => g.key), '_series']) {
         const files = [];
         for (const n of await fsp.readdir(meta.slot(key)).catch(() => [])) if (!/^(meta\.json|custom-|shot-)|\.tmp$/.test(n)) { const s = await fsp.stat(path.join(meta.slot(key), n)).catch(() => null); if (s) files.push([n, s.size]); }
         out[key] = { m: key === '_series' ? null : meta.peek(key), files, g: key === '_series' ? null : guides.row(key) };
