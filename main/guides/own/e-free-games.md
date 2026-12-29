@@ -68,6 +68,16 @@ Flying, fast and going through walls only work after you gave yourself permissio
 It has no monsters and no hunger, so there's no hurry. Dig trees for wood, make a pickaxe the same way, and build. Your bag already has nine crafting squares, so you need no crafting table.
 
 ### Playing together at home
+With UnderGOG Server, the server computer can keep one world open for everyone:
+1. On the server computer, open the **UnderGOG Server** window and find **A Luanti world for everyone at home**.
+2. Pick the game, then press **Start the world**. The first time, Windows asks for permission. Say **Yes**.
+3. On every other computer, open Luanti's page in UnderGOG and press **Join**. The first time, type the name you want in the world.
+
+Use the same name every time. What you carry and build belongs to that name. There are no passwords, and only computers on your home network can get in.
+
+The world opens by itself whenever UnderGOG Server starts, until you press **Stop the world**. The server computer stays awake while someone is playing. If it is asleep, wake it first, then press Join.
+
+Without a server, one of you can host from inside Luanti:
 1. One person opens **Start Game**, clicks the world and ticks **Host Server**. The button turns into **Host Game**. Press it.
 2. The others open **Join Game**, type that computer's name or address in **Address**, leave the port at 30000, type a name for themselves, and connect.
 3. If nobody can get in, Windows Firewall on the first computer is asking whether to allow Luanti. Say yes for private networks.
@@ -113,6 +123,14 @@ Command | What it does
 
 After that, **K** turns flying on, **J** makes you fast and **H** lets you go through walls. In the air, Space goes up and Shift goes down.
 
+In the world the server keeps open, only the **player in charge** can type these. That name is set in the UnderGOG Server window, before the world is started. The player in charge can also give permissions to others:
+
+Command | What it does
+--- | ---
+`/grant Sunny fly` | Lets the player called Sunny fly
+`/grant Sunny all` | Lets Sunny do everything
+`/revoke Sunny fly` | Takes it away again
+
 ### Useful commands
 Command | What it does
 --- | ---
@@ -138,6 +156,14 @@ On the start screen, click the world, press **Select Mods** and turn that mod of
 
 ### Nobody at home can join your world
 The person who hosts has to tick **Host Server**. Check that Windows Firewall allows Luanti on private networks, and that the others typed that computer's address and port 30000.
+
+### Join does nothing, or Luanti says the connection timed out
+1. Check that the server computer is awake and that the UnderGOG Server window says the world is open.
+2. In that window, press **Others can't join? Let it through the firewall** and say **Yes** to Windows.
+3. Press **Join** again.
+
+### There is no Join button on Luanti's page
+Join shows up when UnderGOG is connected to UnderGOG Server, the server is version 2.8 or newer, and the world is open. If the page says the world is closed, press **Start the world** in the UnderGOG Server window.
 
 ### You want to keep a world safe
 Copy its folder out of **worlds** in the game's folder. UnderGOG also makes copies by itself after you play: open Luanti's **Properties**, then **Save backups**.

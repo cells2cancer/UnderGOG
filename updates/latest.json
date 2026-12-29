@@ -1,8 +1,8 @@
 {
-  "version": "2.7.0",
-  "file": "undergog-2.7.0.asar",
-  "size": 5425315,
-  "sha256": "2c372e10cd11d02a174b9c431c2a43fe3326695de35b9c4895ea0067b137aa9f",
+  "version": "2.8.0",
+  "file": "undergog-2.8.0.asar",
+  "size": 5461346,
+  "sha256": "4546fecd27a90a0ec3a895905bbb55a148ecea7fe3930d8577522a63672b7c50",
   "needs": "2.1.0",
   "setups": [
     {
@@ -27,8 +27,8 @@
     }
   ],
   "notes": [
-    "New: Free games. Settings has a list of free games that aren’t on GOG. One click adds one to your library. UnderGOG fetches it from the people who make it and keeps it with your backup, so it installs with no internet",
-    "Luanti is the first: the free block-building game that used to be called Minetest. It comes with three games to play in it (Mineclonia, VoxeLibre and Minetest Game), its own guide with controls and commands, and your worlds stay when it updates or is uninstalled",
-    "Using UnderGOG Server? Update the server first, then the app. The server does the downloading"
+    "New: a Luanti world for everyone at home. In the UnderGOG Server window, press Start the world. The server computer keeps that world open, shows who is playing, stays awake while they do, and saves copies of the world by itself",
+    "On the other computers, Luanti’s page has a Join button that goes straight into that world. It asks for your name once",
+    "Update UnderGOG Server first, then the app. The server computer needs Windows for this, and Luanti has to be in your library"
   ]
 }

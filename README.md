@@ -65,6 +65,8 @@ Some good games cost nothing and aren't on GOG. In **Settings**, under **Free ga
 
 The first one is [**Luanti**](https://www.luanti.org), the free block-building game that used to be called Minetest. It comes with three games to play in it (Mineclonia, VoxeLibre and Minetest Game), a guide with the controls and commands, and your worlds stay put when it updates or is uninstalled.
 
+**One world for everyone at home.** UnderGOG Server on Windows can keep a Luanti world open on the server computer. Press **Start the world** in its window. On every other computer, Luanti's page gets a **Join** button that goes straight in. The server window shows who is playing, keeps the computer awake while they do, saves a copy of the world after they leave, and opens the world again by itself the next time it starts. Only computers on your home network can get in.
+
 ## And more
 
 <table>
@@ -95,12 +97,12 @@ npm run dist        # build both setup files
 
 | Folder | What it holds |
 | --- | --- |
-| `main/` | The engine. `boot.js` starts the newest version on the computer, then `main.js` or `server-main.js`. `guides/walk.txt` lists where each game's walkthrough comes from. `free.js` is the list of free games and how each is fetched, `pack.js` installs a game that is a plain zip |
+| `main/` | The engine. `boot.js` starts the newest version on the computer, then `main.js` or `server-main.js`. `guides/walk.txt` lists where each game's walkthrough comes from. `free.js` is the list of free games and how each is fetched, `pack.js` installs a game that is a plain zip, `host.js` keeps a Luanti world open on the server |
 | `renderer/` | The windows. `web/` is the browser version, `guide/` the built-in guide |
 | `downloads/` | The finished setup files |
 | `updates/` | What the Update button reads |
 | `tools/` | `make-update.js`, the guide's source (`guide/linux.py` builds the Linux page from `docs/linux.md`), the pictures, and innoextract 1.9 by Daniel Scharrer |
-| `test/` | Tests. They need Linux, Xvfb and Wine |
+| `test/` | Tests. They need Linux, Xvfb and Wine. The two about hosting a world (`host.js`, `host-ui.js`) run a real Luanti: build one and point `UC_LUANTI` at it |
 
 **Publishing an update:** raise `version` in `package.json`, run `node tools/make-update.js "What changed" "Another change"`, commit and push to `main`. Both programs look at `updates/latest.json` every few hours and show the Update button. If Electron or koffi changed, set `updateNeeds` in `package.json` to the new version and replace the files in `downloads/` as well.
 

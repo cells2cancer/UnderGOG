@@ -13,7 +13,7 @@ if (!app.requestSingleInstanceLock()) { settled(app.getPath('userData')); app.qu
 
 function boot() {
   app.setAppUserModelId('app.undergog.server');
-  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), linuxget = require('./linuxget'), free = require('./free');
+  const U = require('./util'), win = require('./win'), meta = require('./meta'), inno = require('./inno'), extras = require('./extras'), guides = require('./guides'), wikis = require('./wikis'), keep = require('./keep'), linuxget = require('./linuxget'), free = require('./free'), host = require('./host');
   const { Library } = require('./library'), { Jobs } = require('./jobs'), { Server, makeCode } = require('./server'), lan = require('./net'), { Updates, PAGE, HOME } = require('./updates'); let upd = null;
   const linux = require('./linux'), headless = app.commandLine.getSwitchValue('ozone-platform') === 'headless';
   const data = app.getPath('userData'), icon = path.join(__dirname, '..', 'assets', U.isWin ? 'server.ico' : 'server.png');
@@ -46,14 +46,14 @@ function boot() {
     const v = lib.view(), real = v.games.filter(g => g.backedUp), root = lib.settings.roots[0] || null;
     return {
       name: cfg.name, code: cfg.code, address: srv && srv.port ? `${lan.myAddress()}${srv.port === lan.PORT ? '' : ':' + srv.port}` : null, web: srv && srv.port ? lan.addresses().map(ip => `http://${ip}:${srv.port}`) : [], host: os.hostname(), problem, root, offline: lib.offline.length > 0, warnings: lib.warnings,
-      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, guides: guides.status(lib.games), wikis: wikis.view(), free: free.view(), keep: keep.view(), jobs: jobs.view(), bat: lib.bat || null, lin: linuxGames(),
+      games: real.length, size: real.reduce((n, g) => n + g.size, 0), bad: real.filter(g => g.incomplete).map(g => g.title), scan, pics: lib.pics || null, guides: guides.status(lib.games), wikis: wikis.view(), free: free.view(), host: host.view(), hostAt: lan.myAddress(), keep: keep.view(), jobs: jobs.view(), bat: lib.bat || null, lin: linuxGames(),
       devices: cfg.devices.map(({ id, name, at, seen }) => ({ id, name, at, seen })), active: srv ? srv.downloads() : [], startWithWindows: cfg.startWithWindows, linux: !U.isWin, version: app.getVersion(), update: upd ? upd.view() : null,
     };
   };
   let t; const push = () => { if (!t) t = setTimeout(() => { t = null; if (lib && jobs) { if (!headless) emit('server', view()); note(); } }, 250); };
 
-  function tend() { // keep the computer awake only while something is being sent
-    const busy = srv && srv.active.size > 0;
+  function tend() { // keep the computer awake only while something is being sent, or someone is playing in the world it hosts
+    const busy = (srv && srv.active.size > 0) || host.playing() > 0;
     if (busy && block === null) block = powerSaveBlocker.start('prevent-app-suspension'); else if (!busy && block !== null) { powerSaveBlocker.stop(block); block = null; }
     push();
   }
@@ -88,8 +88,9 @@ function boot() {
     w.on('closed', () => { w = null; });
   }
   const show = () => { if (!w) return; if (w.isMinimized()) w.restore(); w.show(); w.focus(); };
-  const quit = () => { quitting = true; guides.halt(); keep.halt(); if (srv) srv.stop(); app.quit(); };
-  const again = () => { quitting = true; guides.halt(); keep.halt(); if (srv) srv.stop(); app.relaunch(); app.quit(); };
+  // The world it hosts is closed first, the gentle way, so nothing people built is lost.
+  const quit = async () => { quitting = true; guides.halt(); keep.halt(); await host.close().catch(() => {}); if (srv) srv.stop(); app.quit(); };
+  const again = async () => { quitting = true; guides.halt(); keep.halt(); await host.close().catch(() => {}); if (srv) srv.stop(); app.relaunch(); app.quit(); };
 
   const api = {
     state: async () => view(),
@@ -108,6 +109,9 @@ function boot() {
     savePictures: () => { lib.keepOffline(); },
     // ---- free games: fetched from their makers and kept beside the GOG backup ----
     freeGet: n => free.start(n, lib.settings.roots[0], toast), freeStop: n => free.stop(n), freeCheck: () => free.check(lib.settings.roots[0], toast, true),
+    // ---- the Luanti world this computer keeps open for everyone at home ----
+    hostStart: () => host.start({ ask: true }), hostStop: () => host.stop(), hostSet: p => host.set(p), hostFirewall: () => host.firewall(),
+    hostFolder: async () => { await fsp.mkdir(host.folder(), { recursive: true }); const e = await shell.openPath(host.folder()); if (e) throw new Error('That folder could not be opened.'); },
     wikiAll: async () => { for (const [k, v] of Object.entries(wikis.view())) if (!v.ready) await wikis.start(k, toast); },
     // ---- the folder for reinstalling without internet ----
     ...keep.api({ again, open: d => shell.openPath(d), pick: async title => { const r = await dialog.showOpenDialog(w, { title, properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; } }),
@@ -115,7 +119,7 @@ function boot() {
     guidesNow: () => { guides.retry(); lib.keepGuides(lib.games); },
     guide: async () => { const f = path.join(data, 'UnderGOG guide.html'); await fsp.writeFile(f, await fsp.readFile(path.join(__dirname, '..', 'renderer', 'guide', 'guide.html'))); const e = await shell.openPath(f); if (e) throw new Error(e); },
     updateCheck: () => upd.check(), updateGet: () => upd.fetch(), updatePage: () => shell.openExternal(PAGE),
-    updateApply: async () => { if (srv && srv.active.size) throw new Error('Someone is downloading a game right now. Restart when it’s done.'); quitting = true; if (srv) srv.stop(); app.relaunch(); app.quit(); },
+    updateApply: async () => { if (srv && srv.active.size) throw new Error('Someone is downloading a game right now. Restart when it’s done.'); if (host.playing()) throw new Error('Someone is playing in the Luanti world right now. Restart when they’re done.'); await again(); },
     openWeb: async () => { if (srv && srv.port) await shell.openExternal(`http://${lan.addresses()[0] || '127.0.0.1'}:${srv.port}/`); },
     copy: s => clipboard.writeText(String(s)),
     // Only computers on the same home network are let through, and only to this program.
@@ -140,6 +144,7 @@ function boot() {
     await keep.init({ data, who: 'server', pc: os.hostname(), get: (u, o) => net.fetch(u, { cache: 'no-store', ...o }), home: process.env.UC_UPDATES || HOME, tell: push });
     await wikis.init(data, (u, o) => net.fetch(u, o), push); setTimeout(wikis.resume, 15000); setInterval(wikis.resume, 10 * 60000);
     await free.init(data, (u, o) => net.fetch(u, { cache: 'no-store', ...o }), push, async () => { await (lib.scanning || 0); await lib.scan({ quiet: true }); });
+    await host.init({ data, tell: () => tend(), say: toast, root: () => (lib ? lib.settings.roots[0] : null), name: () => cfg.name });
     lib.headless = true; await lib.open();
     if (!lib.settings.roots.length) { const g = await guess(); if (g) await lib.setSettings({ roots: [g] }); }
     jobs = new Jobs(lib, path.join(data, 'jobs.json'), push, { runSetups: async () => [], done: () => toast('Finished checking the backup.'), failed: j => toast(j.error, 'bad') }); await jobs.load();
@@ -154,11 +159,12 @@ function boot() {
     if (keep.wanted()) await keep.find([keep.beside(lib.settings.roots[0])]); setTimeout(() => tidy().catch(() => {}), Number(process.env.UC_TIDY) || 3 * 60000); setInterval(() => tidy().catch(() => {}), 30 * 60000);
     const look = () => upd.check().catch(() => {}); setTimeout(look, process.env.UC_UPDATES ? 500 : 8000); setInterval(look, 4 * 3600e3);
     await findBat(); watch(); await folderArg(process.argv); if (lib.settings.roots.length) lib.scan();
+    host.boot();   // a world that was open when the server last closed opens again
     // Free games: a download that was cut off goes on, and once a day each one is checked for a newer version.
     const freeTick = () => { const r = lib.settings.roots[0]; free.resume(toast); if (r) free.check(r, toast).catch(() => {}); }; free.look(lib.settings.roots[0]).catch(() => {}); setTimeout(freeTick, Number(process.env.UC_FREE_TICK) || 25000); setInterval(freeTick, 10 * 60000);
     setInterval(() => { if (srv.active.size) push(); }, 1000);
     setInterval(() => { if (guides.status([]).busy) srv.bump(); }, 10 * 60000);       // let the other computers pick up finished guides along the way
     setInterval(() => { if (lib.settings.roots.length && Date.now() - (lib.lastScan || 0) > 10 * 60000) lib.scan({ quiet: true }); }, 60000);
-    if (process.env.UC_TEST) global.__uc = { lib, srv, cfg, api, wikis, keep, free, guides: () => guides };
+    if (process.env.UC_TEST) global.__uc = { lib, srv, cfg, api, wikis, keep, free, host, guides: () => guides };
   });
 }

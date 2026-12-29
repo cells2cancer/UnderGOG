@@ -210,7 +210,8 @@ function boot() {
     shots.makeWindow().catch(() => {});
     if (bad.length) toast(`${bad.map(n => k[n]).join(' and ')} can’t be used on this computer. Pick another key in Settings.`, 'bad');
   }
-  async function playGame(key, pick) {
+  // more: extra words for the game's command line, on top of the person's own. Joining the home world uses it.
+  async function playGame(key, pick, more) {
     const g = lib.get(key), inst = lib.installOf(g), s = lib.st(key);
     if (!inst) throw new Error('This game is not installed yet.');
     if (lib.running.has(key)) { throw new Error(`${g.title} is already running.`); }
@@ -221,7 +222,7 @@ function boot() {
     const run = { key, title: g.title, since: Date.now() };
     lib.running.set(key, run); s.last = Date.now(); lib.push();
     try {
-      run.ctl = await launcher.play(inst, can[pick] || can[0], s.launchArgs, { onEnd: async secs => {
+      run.ctl = await launcher.play(inst, can[pick] || can[0], [s.launchArgs, more].filter(Boolean).join(' '), { onEnd: async secs => {
         lib.running.delete(key); watchKeys();
         await lib.touchSession(key, secs);
         await findSaves(g, inst).catch(() => {});
@@ -376,6 +377,25 @@ function boot() {
         if (Object.entries(list).some(([id, f]) => f.added && !f.busy && !lib.games.some(g => g.free === id)) && !lib.scanning && Date.now() - (lib.lastScan || 0) > 4000) lib.scan({ quiet: true });
         return { at: 'server', list };
       } catch (e) { return e.status === 404 ? { at: 'server', old: true, list: free.view() } : { at: 'server', off: true, list: free.view() }; }
+    },
+    // ---- the Luanti world the server keeps open for everyone at home ----
+    host: async () => {
+      if (lib.settings.mode !== 'server' || !lib.remote || lib.offline.includes('server')) return null;
+      try {
+        const h = await lib.remote.json('/ug/host', {}, 6000);
+        return { can: !!h.can, open: !!h.open, busy: !!h.busy, set: !!h.set, game: String(h.game || '').slice(0, 40), players: (Array.isArray(h.players) ? h.players : []).slice(0, 40).map(x => String(x).slice(0, 20)), server: (lib.settings.server || {}).name || 'your server' };
+      } catch (e) { return e.status === 404 ? { old: true } : null; }
+    },
+    // Starts Luanti straight into that world. The address is the one this computer already reaches the server at.
+    hostJoin: async (key, name) => {
+      const g = lib.get(key); if (g.free !== 'luanti') throw new Error('Only Luanti can join that world.');
+      name = String(name || '').trim(); if (!/^[A-Za-z0-9_-]{1,19}$/.test(name) || /^singleplayer$/i.test(name)) throw new Error('A name is up to 19 letters and numbers, with no spaces.');
+      if (lib.settings.mode !== 'server' || !lib.remote) throw new Error('Connect to your server first.');
+      let h; try { h = await lib.remote.json('/ug/host', {}, 6000); } catch (e) { throw new Error(e.status === 404 ? 'Update UnderGOG Server first. Then it can keep a world open.' : 'Can’t reach the server right now. Check that UnderGOG Server is running.'); }
+      if (!h.open) throw new Error(h.busy ? 'The world is still getting ready. Try again in a moment.' : 'The world isn’t running. Start it in the UnderGOG Server window.');
+      const at = new URL(lib.remote.url).hostname, port = Number(h.port); if (!/^[\w.-]+$/.test(at) || !(Number.isInteger(port) && port > 0 && port < 65536)) throw new Error('The server gave an address that can’t be used.');
+      if (lib.settings.playerName !== name) await lib.setSettings({ playerName: name });
+      return playGame(key, 0, `--go --address ${at} --port ${port} --name ${name}`);
     },
     freeGet: (id, what = 'get') => {
       if (!['get', 'stop', 'check'].includes(what)) return;
@@ -576,6 +596,6 @@ function boot() {
     // Free games kept beside this computer's own backup folder: a download that was cut off goes on, and once a day each one is checked for a newer version.
     const freeTick = () => { if (lib.settings.mode !== 'folder') return; const r = lib.settings.roots[0]; free.resume(toast); if (r) free.check(r, toast).catch(() => {}); }; setTimeout(freeTick, Number(process.env.UC_FREE_TICK) || 25000); setInterval(freeTick, 10 * 60000);
     setInterval(() => { if ((lib.settings.mode === 'folder' || lib.settings.mine.length) && Date.now() - (lib.lastScan || 0) > 15 * 60000) lib.scan({ quiet: true }); }, 60000);
-    if (process.env.UC_TEST) global.__uc = { guides, wikis, keep, free, openGuide, lib, jobs, api, meta, gameKeys, capture };
+    if (process.env.UC_TEST) global.__uc = { guides, wikis, keep, free, openGuide, lib, jobs, api, meta, gameKeys, capture, launcher };
   });
 }

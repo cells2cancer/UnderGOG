@@ -23,6 +23,13 @@ function Connect() {
     ${err && html`<p class="bad-t">${err}</p>`}
     <div class="row end"><button type="button" class="btn" onClick=${close}>Cancel</button><button class="btn primary" disabled=${busy || code.replace(/\D/g, '').length !== 6 || !((at && at.url) || addr.trim())}>${busy ? 'Connecting…' : 'Connect'}</button></div></form><//>`;
 }
+// The name a person plays under in the home world. Asked once, and kept for next time.
+function Join({ m }) {
+  const [v, setV] = useState(m.name || ''), ref = useRef(), ok = /^[A-Za-z0-9_-]{1,19}$/.test(v) && !/^singleplayer$/i.test(v); useEffect(() => ref.current.focus(), []);
+  const go = e => { e.preventDefault(); if (!ok) return; close(); call('hostJoin', m.key, v); };
+  return html`<${Modal} title="Your name in the world"><form onSubmit=${go}><label class="field">Name<input ref=${ref} value=${v} maxlength="19" placeholder="Sunny" onInput=${e => setV(e.target.value.trim())} /><small>Letters and numbers, with no spaces. Use the same name every time: what you carry and build in the world belongs to that name.</small></label>
+    <div class="row end"><button type="button" class="btn" onClick=${close}>Cancel</button><button class="btn primary" disabled=${!ok}>Join</button></div></form><//>`;
+}
 function NewCol({ m }) {
   const [v, setV] = useState(''), ref = useRef(); useEffect(() => ref.current.focus(), []);
   const ok = async e => { e.preventDefault(); const n = v.trim(); if (!n) return; const g = m.key && gameOf(m.key); if (g) await call('game', g.key, { cols: [...new Set([...g.cols, n])] }); else await call('collections', 'add', n); close(); };
@@ -154,7 +161,7 @@ export function Modals() {
   const m = useStore().modal;
   useEffect(() => { const f = e => { if (e.key === 'Escape') { set(s => (s.menu ? { menu: null } : { modal: null })); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   if (!m) return null;
-  const C = { confirm: Confirm, connect: Connect, ask: Ask, newcol: NewCol, install: Install, props: Props, view: View, watch: Watch, text: Text }[m.type];
+  const C = { confirm: Confirm, connect: Connect, ask: Ask, join: Join, newcol: NewCol, install: Install, props: Props, view: View, watch: Watch, text: Text }[m.type];
   if (m.type === 'gallery') return html`<${Gallery} key=${m} list=${m.list} at=${m.at} />`;
   return html`<${C} key=${m.type + (m.key || m.title || '')} m=${m} />`;
 }

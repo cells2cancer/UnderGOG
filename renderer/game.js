@@ -241,6 +241,20 @@ function Series({ s, k }) {
     return html`<button key=${r.title + r.year} class="sg gone" disabled=${!r.store} title=${`${r.title}\n${tip}`} onClick=${() => call('openUrl', r.store)}><span class="sart"><${Img} src=${r.img} fallback=${face(r.title, r.year)} /></span><b>${r.title}</b><small>${r.year}, ${soon ? 'not out yet' : 'missing'}${soon ? '' : r.store ? ', on GOG' : r.pc ? '' : ', not on PC'}</small></button>`;
   })}</div>${s.rows.length > 18 && html`<button class="link" onClick=${() => setAll(!all)}>${all ? 'Show only mine and ones on GOG' : `Show all ${s.rows.length}`}</button>`}</section>`;
 }
+// The Luanti world UnderGOG Server keeps open for everyone at home: whether it is open, who is in it, and the way in.
+function HomeWorld({ g }) {
+  const s = useStore(), [h, setH] = useState(null), me = s.settings.playerName || '';
+  useEffect(() => { let on = true; const look = () => window.uc.call('host').then(r => on && setH(r || null), () => {}); look(); const t = setInterval(look, 5000); return () => { on = false; clearInterval(t); }; }, [g.key, s.settings.mode]);
+  if (!h) return null;
+  if (h.old) return html`<div class="note"><${Icon} n="home" /><span>Your server can keep a Luanti world open for everyone at home. Update UnderGOG Server first.</span></div>`;
+  if (!h.can) return null;
+  const n = h.players.length, ask = () => set({ modal: { type: 'join', key: g.key, name: me } });
+  if (h.busy) return html`<div class="note"><i class="spin"></i><span>The home world on ${h.server} is getting ready.</span></div>`;
+  if (!h.open) return html`<div class="note"><${Icon} n="home" /><span>${h.set ? `The home world on ${h.server} is closed right now.` : `${h.server} can keep a world open for everyone at home.`} To open it, press <b>Start the world</b> in the UnderGOG Server window.</span></div>`;
+  return html`<div class="note home"><i class="dot on"></i><span><b>The home world is open</b> on ${h.server}, with ${h.game}. ${n ? `${plural(n, 'player')} in it: ${h.players.join(', ')}.` : 'Nobody is in it yet.'}${me && !g.running ? html` You play as <b>${me}</b>. <button class="link" onClick=${ask}>Change name</button>` : ''}</span>
+    ${g.running ? null : g.installed ? html`<button class="btn primary" onClick=${() => (me ? call('hostJoin', g.key, me) : ask())}><${Icon} n="play" s=${13} />Join</button>` : html`<small>Install Luanti to join.</small>`}</div>`;
+}
+
 export function GamePage({ k }) {
   const s = useStore(), g = gameOf(k), [d, setD] = useState(null), [docs, setDocs] = useState([]);
   useEffect(() => { let on = true; call('detail', k).then(r => on && setD(r)); return () => { on = false; }; }, [k, g && JSON.stringify([g.installed, g.update, g.art, g.title, g.offline, g.isize, g.nx, g.series])]);
@@ -266,6 +280,7 @@ export function GamePage({ k }) {
       <button class="sq ${g.fav ? 'lit' : ''}" title=${g.fav ? 'Remove from favorites' : 'Add to favorites'} aria-label="Favorite" aria-pressed=${g.fav} onClick=${() => call('game', k, { fav: !g.fav })}><${Icon} n="star" fill=${g.fav} /></button>
       <button class="sq" title="Properties" aria-label="Properties" onClick=${() => props(k)}><${Icon} n="gear" /></button>
       <button class="sq" title="More" aria-label="More" onClick=${e => { const r = e.currentTarget.getBoundingClientRect(); gameMenu({ preventDefault() {}, stopPropagation() {}, clientX: r.right - 220, clientY: r.bottom + 4 }, g); }}><${Icon} n="more" /></button></div>
+    ${g.free === 'luanti' && s.settings.mode === 'server' && html`<${HomeWorld} g=${g} />`}
     ${j && j.state === 'error' && html`<div class="note bad"><${Icon} n="warn" /><span>${j.error}</span><button class="btn" onClick=${() => go('downloads')}>Show in Downloads</button></div>`}
     ${j && j.state === 'active' && j.phase === 'copy' && html`<div class="note"><span>${size(j.done)} of ${size(j.total)} at ${size(j.speed)}/s${eta(j) ? `, ${eta(j)}` : ''}</span></div>`}
     ${g.incomplete && html`<div class="note warn"><${Icon} n="warn" /><span>${g.other ? 'Part of this game’s files is missing from the backup. In Settings, under Free games, press “Check for a new version” to fetch them again.' : "Part of this game's backup is missing or only half downloaded. Run your GOG backup again to fix it."}</span></div>`}

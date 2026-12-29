@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const inno = require('./inno'), meta = require('./meta'), extras = require('./extras'), series = require('./series');
 const { atHome, bare, answer, PORT } = require('./net');
 const { inside } = require('./util');
-const web = require('./web'), guides = require('./guides'), wikis = require('./wikis'), walk = require('./walk'), free = require('./free');
+const web = require('./web'), guides = require('./guides'), wikis = require('./wikis'), walk = require('./walk'), free = require('./free'), host = require('./host');
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -17,7 +17,7 @@ const makeCode = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0');
 class Server {
   // cfg: { id, name, port, code, devices: [{ id, name, hash, at, seen }] }
   constructor(lib, cfg, save, onChange) { Object.assign(this, { lib, cfg, save, onChange }); this.active = new Map(); this.tries = []; this._rev = ''; }
-  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length, guides: 1, wikis: 1, free: 1 }; }
+  hello() { return { app: 'UnderGOG', api: 1, id: this.cfg.id, name: this.cfg.name, port: this.port, games: this.lib.games.filter(g => g.backedUp).length, guides: 1, wikis: 1, free: 1, host: 1 }; }
 
   async start() {
     this.http = http.createServer((q, r) => this.handle(q, r).catch(e => { if (!r.headersSent) this.json(r, 500, { error: 'Something went wrong on the server.' }); else r.destroy(); if (process.env.UC_TEST) console.error(e); }));
@@ -93,6 +93,8 @@ class Server {
     if (p === '/ug/info') return this.json(r, 200, { ...this.hello(), rev: this._rev, reading: !!this.lib.scanning });
     if (p === '/ug/library') return this.json(r, 200, { rev: this._rev, games: this.games(!!a('o')) });
     if (p === '/ug/free') return this.json(r, 200, free.view());
+    // The Luanti world this computer keeps open: whether it is, which game, and who is in it. Starting and stopping it is done here, in the server's own window.
+    if (p === '/ug/host') return this.json(r, 200, host.pub());
     if (p === '/ug/wikis') return this.json(r, 200, wikis.view());
     if (p === '/ug/wiki-file') { const f = Object.hasOwn(wikis.ALL, a('n')) && wikis.file(a('n')); return f ? this.send(q, r, f) : this.json(r, 404, { error: 'That wiki isn’t on the server.' }); }
     if (p === '/ug/wiki') { const w = await wikis.page(a('p'), a('q')), b = Buffer.from(w.body); r.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-Type': w.type, 'X-Status': w.status, 'Content-Length': b.length }); return r.end(b); }
